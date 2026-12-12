@@ -13,6 +13,31 @@
  * environment exposes its instance as `globalThis.jsdom`; node-only suites
  * (no jsdom global) keep Node's accessor untouched.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll } from 'vitest'
+
+// Vitest runs setup once per isolated spec. Keep cwd at the checkout because
+// the manifest and source-contract tests resolve their inputs from there.
+const home = mkdtempSync(join(tmpdir(), 'sidebar-test-'))
+afterAll(() => rmSync(home, { recursive: true, force: true, maxRetries: 3 }))
+for (const key of Object.keys(process.env)) {
+  if (!/^(PATH|PATHEXT|SystemRoot|ComSpec|WINDIR|LANG|LC_ALL|TZ|CI|NODE_ENV|VITEST|VITEST_.*)$/i.test(key)) {
+    delete process.env[key]
+  }
+}
+const temp = join(home, 'tmp')
+mkdirSync(temp)
+Object.assign(process.env, {
+  HOME: home, USERPROFILE: home, TMPDIR: temp, TEMP: temp, TMP: temp,
+  DSH_HOME: join(home, '.dsh'), DSH_AGENTS_HOME: join(home, '.agents'),
+  XDG_CACHE_HOME: join(home, '.cache'), NO_PROXY: '*', GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_TERMINAL_PROMPT: '0',
+})
+// Use a fallback identity, leaving each fixture's local user config in charge.
+writeFileSync(join(home, '.gitconfig'), '[user]\nname = Sidebar Test\nemail = sidebar@example.invalid\n')
+
 const jsdomWindow = (globalThis as { jsdom?: { window?: Window } }).jsdom?.window
 const storage = jsdomWindow?.localStorage ?? (typeof window === 'undefined' ? undefined : window.localStorage)
 if (storage !== undefined) {

@@ -1,7 +1,7 @@
 import { Context as CordisContext } from '@deepseek-ai/cordis'
 import { SessionStore } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createChangesOpsApi } from '../src/changes-ops.ts'
 import type { Context } from '../src/context-types.ts'
 
@@ -15,15 +15,15 @@ describe('changes.ops waiting form', () => {
       const baseline = await changesOps({ sessionId: session.id })
       expect(baseline).toEqual({ events: [], lastSeq: -1 })
 
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let settled = false
       const waiting = changesOps({ sessionId: session.id, afterSeq: -1, wait: true }).then(result => {
         settled = true
         return result
       })
-      await new Promise(resolve => setTimeout(resolve, 2_600))
+      await vi.advanceTimersByTimeAsync(2_600)
       expect(settled).toBe(false)
 
-      const appendedAt = Date.now()
       session.append('tool/call', {
         turn: 0,
         step: 0,
@@ -31,12 +31,14 @@ describe('changes.ops waiting form', () => {
         name: 'write',
         arguments: JSON.stringify({ file_path: 'hello.txt', content: 'hello' }),
       })
+      await vi.advanceTimersByTimeAsync(999)
+      expect(settled).toBe(true)
       const answer = await waiting
-      expect(Date.now() - appendedAt).toBeLessThan(1_000)
       expect(answer.events.map(event => [event.seq, event.type])).toEqual([[0, 'tool/call']])
       expect(answer.lastSeq).toBe(0)
       expect(await changesOps({ sessionId: session.id, afterSeq: 0 })).toEqual({ events: [], lastSeq: 0 })
     } finally {
+      vi.useRealTimers()
       await fiber.dispose()
     }
   })

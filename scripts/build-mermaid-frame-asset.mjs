@@ -15,11 +15,10 @@
  * single HTML document. The document is embedded in the mermaid lazy chunk as
  * a string and turned into a blob: URL at runtime.
  *
- * Runs from `prepare` / `build` / `bundle` / `watch`, so a fresh install (and
- * a git-source install, which builds through `prepare`) always has the asset
- * before tsc/vitest/tsdown need it.
+ * Build and test commands can run concurrently in the same checkout.
  */
-import { writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { rolldown } from 'rolldown'
 
@@ -128,10 +127,33 @@ const generated = `/**
 export const MERMAID_FRAME_HTML: string = ${JSON.stringify(frameHtml)}
 `
 
-const target = new URL('../src/client/mermaid-frame-asset.generated.ts', import.meta.url)
-writeFileSync(target, generated)
+function publishAsset(target, contents) {
+  try {
+    if (readFileSync(target, 'utf8') === contents) return 'unchanged'
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+
+  // Publish a complete sibling file so concurrent readers never see a partial module.
+  const temporary = `${target}.${randomUUID()}.tmp`
+  const fd = openSync(temporary, 'wx')
+  try {
+    try {
+      writeFileSync(fd, contents)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temporary, target)
+  } catch (error) {
+    rmSync(temporary, { force: true })
+    throw error
+  }
+  return 'written'
+}
+
+const target = fileURLToPath(new URL('../src/client/mermaid-frame-asset.generated.ts', import.meta.url))
 console.log(
-  'mermaid frame asset written:',
+  `mermaid frame asset ${publishAsset(target, generated)}:`,
   `${(generated.length / 1024 / 1024).toFixed(2)} MB`,
   '(mermaid IIFE',
   `${(mermaidSource.length / 1024 / 1024).toFixed(2)} MB)`,

@@ -1,5 +1,7 @@
 # dsh-better-sidebar
 
+> The Git fork `0.33.0+1.0` adds a switch to follow the Git worktree in the Files toolbar. Install it from `github:summer-tt/DSH-better-sidebar#main`. The npm instructions below refer to upstream releases. Use `npm pack` for a local tarball. `pnpm 11.8 pack` removes `+1.0` from the packaged version.
+
 <div align="center">
   <b style="font-size: 1.15em;">A dual workbench for DSH: native right sidebar + self-drawn bottom panel, with the <code>ctx.betterSidebar</code> service open to every plugin</b><br /><br />
   <a href="https://www.npmjs.com/package/dsh-better-sidebar"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-better-sidebar" /></a>

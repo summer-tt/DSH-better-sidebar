@@ -4,7 +4,7 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
-### Unreleased
+### v0.33.0+1.0
 
 - The Files toolbar can toggle Git worktree following. Turning it off uses the session working directory. Switching modes refreshes the tree and search results immediately.
 

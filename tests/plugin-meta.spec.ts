@@ -136,7 +136,7 @@ describe('DSH plugin presentation metadata', () => {
   it('actually packs the icon and locales into the tarball', () => {
     const dir = mkdtempSync(join(tmpdir(), 'plugin-meta-pack-'))
     try {
-      execFileSync('pnpm', ['pack', '--pack-destination', dir], { cwd: ROOT, stdio: 'pipe', shell: process.platform === 'win32' })
+      execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', dir], { cwd: ROOT, stdio: 'pipe', shell: process.platform === 'win32' })
       const contents = execFileSync('tar', ['-tzf', `${pkg.name}-${pkg.version}.tgz`], { cwd: dir, encoding: 'utf8' })
       const files = contents.split('\n')
       expect(files, `${ICON} must be published`).toContain(`package/${ICON}`)

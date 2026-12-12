@@ -2,7 +2,7 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
-### 未发布
+### v0.33.0+1.0
 
 - 文件工具栏加入“跟随 Git worktree”开关。关闭后按会话工作目录浏览，切换后立即刷新目录和搜索结果。
 

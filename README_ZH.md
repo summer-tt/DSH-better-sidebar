@@ -1,5 +1,7 @@
 # dsh-better-sidebar
 
+> Git 版 `0.33.0+1.0` 在文件工具栏中增加了“跟随 Git worktree”开关。请从 `github:summer-tt/DSH-better-sidebar#main` 安装。下文的 npm 安装方式用于上游版本。 如需本地打包，请使用 `npm pack`。`pnpm 11.8 pack` 会从版本号中移除 `+1.0`。
+
 <div align="center">
   <b style="font-size: 1.15em;">DSH 的双工作台：原生右侧栏 + 自绘底部面板，并把 <code>ctx.betterSidebar</code> 服务开放给所有插件</b><br /><br />
   <a href="https://www.npmjs.com/package/dsh-better-sidebar"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-better-sidebar" /></a>

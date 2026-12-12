@@ -8,9 +8,7 @@
  *   optionalDependencies (the market preview hard-rejects the legacy Cordis
  *   runtime name in any of the three fields, even when optional),
  * - no install lifecycle scripts (preinstall / install / postinstall /
- *   prepare) in the **packed** manifest — the repo manifest legitimately
- *   keeps `prepare` for git-install builds; pnpm strips it from the published
- *   surface, and this guard verifies that stripped surface stays clean,
+ *   prepare) in the **packed** manifest,
  * - a safe, bund-visible `dsh.bundle.patch` path (`./cordis.patch.yml`),
  * - a repository identity that normalizes to a credential-free HTTPS GitHub
  *   owner/repo URL (the catalog ↔ npm backlink comparison),
@@ -18,8 +16,8 @@
  *   allowed — prerelease releases ride the npm `alpha` dist-tag and are not
  *   the market's verified `latest` install target until a stable cut).
  *
- * The packed-manifest checks run `pnpm pack` into a temp dir (the `prepare`
- * script rebuilds the gitignored lib/, like the release flow does).
+ * Use npm pack to preserve the fork revision. pnpm 11 drops build metadata
+ * from both the packed manifest and the archive name.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -48,18 +46,17 @@ const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as {
 /** The market's lifecycle-script reject list (install-and-uninstall.zh.md). */
 const LIFECYCLE_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepare'] as const
 
-/** Exact SemVer: exactly three numeric segments, optional prerelease suffix
- *  (no range / tag — prerelease cuts publish under the npm `alpha` dist-tag). */
-const EXACT_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u
+/** Exact SemVer: exactly three numeric segments, optional prerelease and numeric fork revision. */
+const EXACT_SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+\d+\.\d+)?$/u
 
-/** Read `package.json` from a fresh `pnpm pack` tarball (the publish surface). */
+/** Read `package.json` from a fresh `npm pack` tarball (the publish surface). */
 function packedManifest(): Record<string, unknown> {
   const dir = mkdtempSync(join(tmpdir(), 'market-pack-'))
   try {
-    // On Windows `pnpm` ships as a `.cmd` shim that `execFileSync` cannot
+    // On Windows `npm` ships as a `.cmd` shim that `execFileSync` cannot
     // spawn directly (ENOENT). Run it through the shell so the same call
     // works on every platform; `tar` is available on all supported OSes.
-    execFileSync('pnpm', ['pack', '--pack-destination', dir], { cwd: ROOT, stdio: 'pipe', shell: process.platform === 'win32' })
+    execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', dir], { cwd: ROOT, stdio: 'pipe', shell: process.platform === 'win32' })
     // Never hand tar an absolute Windows path: Git Bash's GNU tar reads the
     // drive-letter colon as a remote-host spec ("Cannot connect to C:").
     // Run it from the pack dir with the bare tarball name instead.
@@ -96,6 +93,7 @@ describe('DSH community-market manifest compatibility', () => {
 
   it('declares no install lifecycle scripts and only runtime deps in the PACKED manifest (the published surface)', () => {
     const packed = packedManifest()
+    expect(packed.version).toBe(pkg.version)
     const scripts = (packed.scripts as Record<string, string> | undefined) ?? {}
     for (const script of LIFECYCLE_SCRIPTS) {
       expect(scripts, script).not.toHaveProperty(script)

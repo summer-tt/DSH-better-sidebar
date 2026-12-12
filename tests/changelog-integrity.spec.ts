@@ -23,8 +23,8 @@ const OLDEST_RELEASE = 'v0.12.3'
 /** The historical floor: 33 distinct releases carried when this guard landed. */
 const MIN_RELEASES = 30
 
-/** Release headings look like `### v1.2.3` / `### v1.2.3-alpha.0`; prose suffixes are ignored. */
-const RELEASE_HEADING = /^### (v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/gm
+/** Release headings look like `### v1.2.3` / `### v1.2.3-alpha.0` / `### v1.2.3+1.0`; prose suffixes are ignored. */
+const RELEASE_HEADING = /^### (v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?(?:\+\d+\.\d+)?)/gm
 
 function releases(file: string): string[] {
   const text = readFileSync(resolve(ROOT, file), 'utf8')

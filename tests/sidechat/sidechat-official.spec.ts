@@ -144,6 +144,26 @@ describe('official fork flow', () => {
     expect(h.calls.drafts).toEqual(['  hello draft  '])
   })
 
+  it('keeps the original tab owner when navigation precedes child registration', async () => {
+    const opts = { mounted: 'owner-a', list: sessionList('main-1') }
+    const h = contextWith(opts)
+    const opening = openOfficialSidechat(h.ctx, 'main-1')
+    await vi.waitFor(() => expect(h.list.listeners.size).toBe(1))
+    opts.mounted = 'owner-b'
+    h.list.publish('child-1')
+    await opening
+    expect(h.calls.open).toEqual([{ sessionId: 'owner-a', address: 'dsh-resource://sidechat/session/child-1' }])
+  })
+
+  it('stops draft retries when the remote is unbound after registration', async () => {
+    vi.useFakeTimers()
+    const h = contextWith({ scope: {} })
+    await openOfficialSidechat(h.ctx, 'main-1', 'test')
+    bindOfficialSidechatFork(undefined)
+    await vi.runAllTimersAsync()
+    expect(h.calls.drafts).toEqual([])
+  })
+
   it('holds the guide fork result until the exact child appears in the client list', async () => {
     vi.useFakeTimers()
     const h = contextWith({ list: sessionList('main-1') })

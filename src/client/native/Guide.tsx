@@ -23,7 +23,7 @@ import type { SidebarStore } from '../shell/state.ts'
 import type { BetterSidebarService } from '../service.ts'
 import { t } from '../locales/index.ts'
 import { IconButton } from '../ui/index.ts'
-import { forkOfficialSidechat, officialSidechatAddress, officialSidechatInstalled, sidechatSourceOf } from '../sidechat/SidechatOfficial.tsx'
+import { forkOfficialSidechat, officialSidechatAddress, officialSidechatInstalled, sidechatSourceOf, type SidechatAttempt } from '../sidechat/SidechatOfficial.tsx'
 import { mergeGuideEntries, type NativeGuideCatalog, type NativeGuideEntry } from './guide-catalog.ts'
 import { columnsForWidth, computeGuideLayout, moveGuideEntry, orderGuideEntries } from './guide-layout.ts'
 import { GuideOrderDialog } from './GuideOrder.tsx'
@@ -401,6 +401,8 @@ export function NativeGuide(props: NativeGuideProps) {
   const width = useGuideWidth(rootRef)
   const actions = useTabInfo?.()?.tab.actions
   const [forkNotice, setForkNotice] = useState<'sideChatNeedsTurn' | 'contextDiagnosticsTimeout' | 'contextDiagnosticsOpenFailed'>()
+  const forkAttempt = useRef<SidechatAttempt | undefined>(undefined)
+  useLayoutEffect(() => () => { forkAttempt.current = undefined }, [sessionId, ctx])
 
   /**
    * The order a reorder press builds on, read at CLICK time. The store is
@@ -428,8 +430,14 @@ export function NativeGuide(props: NativeGuideProps) {
       // Fork first, then REPLACE this guide tab with the conversation: the
       // guide sheet disappears exactly like the host's own card opens, instead
       // of leaving a "Start" tab beside the new conversation.
+      const source = sidechatSourceOf(ctx, sessionId)
+      const attempt = forkAttempt.current?.source === source ? forkAttempt.current : { source, pending: false }
+      if (attempt.pending) return
+      forkAttempt.current = attempt
+      attempt.pending = true
       setForkNotice(undefined)
-      void forkOfficialSidechat(ctx, sidechatSourceOf(ctx, sessionId), '').then(childId => {
+      void forkOfficialSidechat(ctx, source, '', attempt).then(childId => {
+        if (forkAttempt.current !== attempt) return
         const address = officialSidechatAddress(childId)
         if (actions.openResource !== undefined) {
           actions.openResource(address, { replaceTab: true })
@@ -440,6 +448,8 @@ export function NativeGuide(props: NativeGuideProps) {
         const right = ctx.get('sidebarRight') as { openResourceIn?: (session: string, address: string) => void } | undefined
         right?.openResourceIn?.(sessionId, address)
       }).catch((error: unknown) => {
+        if (forkAttempt.current !== attempt) return
+        attempt.pending = false
         if (error instanceof DOMException && error.name === 'AbortError') return
         console.error('[dsh-better-sidebar] new side conversation failed:', error)
         if ((error instanceof DOMException || error instanceof Error) && error.name === 'TimeoutError') {

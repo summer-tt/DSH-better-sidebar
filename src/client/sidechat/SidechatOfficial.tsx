@@ -158,10 +158,11 @@ export function sidechatUsesOfficialEngine(ctx: Context): boolean {
  * holding its own reference — an extra retained reference would outlive the
  * tab and keep the child's event window open.
  */
-function seedOfficialDraft(ctx: Context, childId: string, text: string): void {
+function seedOfficialDraft(ctx: Context, childId: string, text: string, signal: AbortSignal): void {
   if (text === '') return
   let attempts = 0
   const attempt = (): void => {
+    if (signal.aborted) return
     attempts += 1
     const sessions = ctx.get('sessions') as unknown as OfficialSessions | undefined
     const conversation = ctx.get('conversation')
@@ -179,33 +180,34 @@ function seedOfficialDraft(ctx: Context, childId: string, text: string): void {
   globalThis.setTimeout(attempt, 0)
 }
 
-/**
- * Fork a side conversation and return its id once the tab can retain it.
- * @param ctx - the client context.
- * @param sessionId - the conversation the side chat starts from.
- * @param draft - text to pre-fill into the child's composer.
- * @returns the child Session id.
- */
-export async function forkOfficialSidechat(ctx: Context, sessionId: string, draft = ''): Promise<string> {
+async function createChild(remote: NonNullable<typeof officialRemote>, sessionId: string): Promise<string> {
+  const forked = await remote.fork(sessionId)
+  if (forked.ok) return forked.value.sessionId
+  // A failed workspace attachment can still leave a published child.
+  const { code, details } = forked.error
+  if (code === 'session/workspace-attach-failed' && details?.sessionId) return details.sessionId
+  throw new Error(code ?? 'sidechat/fork failed')
+}
+
+/** A single guide tab owns its retry state. Never share it across tabs or Remote lifetimes. */
+export interface SidechatAttempt {
+  readonly source: string
+  pending: boolean
+  published?: { id: string; signal: AbortSignal }
+}
+
+/** Fork once, then wait until the client can retain the published child. */
+export async function forkOfficialSidechat(ctx: Context, sessionId: string, draft = '', attempt?: SidechatAttempt): Promise<string> {
   const remote = officialRemote
   if (!remote) throw new Error('the official side conversation API is unavailable')
   const { signal } = remote.lifetime
-  const forked = await remote.fork(sessionId)
+  const prior = attempt?.source === sessionId ? attempt.published : undefined
+  const childId = prior?.signal === signal ? prior.id : await createChild(remote, sessionId)
   signal.throwIfAborted()
-  let childId: string
-  if (forked.ok) {
-    childId = forked.value.sessionId
-  } else {
-    // A failed workspace attachment can still leave a published child.
-    const { code, details } = forked.error
-    if (code !== 'session/workspace-attach-failed' || !details?.sessionId) {
-      throw new Error(code ?? 'sidechat/fork failed')
-    }
-    childId = details.sessionId
-  }
+  if (attempt) attempt.published = { id: childId, signal }
   await waitForListedChild(ctx, childId, signal)
   signal.throwIfAborted()
-  seedOfficialDraft(ctx, childId, draft)
+  seedOfficialDraft(ctx, childId, draft, signal)
   return childId
 }
 
@@ -214,9 +216,9 @@ export async function openOfficialSidechat(ctx: Context, sessionId: string, draf
   if (right?.openResourceIn === undefined) {
     throw new Error('the official side conversation API is unavailable')
   }
-  const childId = await forkOfficialSidechat(ctx, sessionId, draft)
   const mounted = right.mounted?.getSnapshot()
   const main = mounted !== undefined && mounted !== '' ? mounted : sessionId
+  const childId = await forkOfficialSidechat(ctx, sessionId, draft)
   right.openResourceIn(main, officialSidechatAddress(childId))
   return childId
 }

@@ -315,6 +315,40 @@ describe('GuideGrid', () => {
 })
 
 describe('NativeGuide', () => {
+  it('waits for the same published child after a double click and registration timeout', async () => {
+    vi.useFakeTimers()
+    const store = createSidebarStore()
+    store.setSession('s1')
+    const cards = [{ ...entry('dsh-better-sidebar:sidechat'), descriptorId: 'sidechat' }]
+    const actions = { openTab: vi.fn(), openResource: vi.fn(), close: vi.fn() }
+    const byId: Record<string, object> = { s1: {} }
+    const list = { getSnapshot: () => ({ byId }), subscribe: () => () => {} }
+    const ctx = { get: (key: string) => key === 'sessions' ? { list } : key === 'sidebarRightTabs'
+      ? { get: () => ({ id: OFFICIAL_SIDECHAT_PLUGIN_ID }) } : undefined }
+    const mounted = renderRoot(createElement(NativeGuide, {
+      ctx: ctx as never, sessionId: 's1', store, service: createBetterSidebarService(store),
+      catalog: { getSnapshot: () => cards, subscribe: () => () => {} },
+      useTabInfo: () => ({ tab: { actions } }),
+    }))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const fork = vi.fn(async () => ({ ok: true as const, value: { sessionId: 'first' } }))
+    bindOfficialSidechatFork(fork)
+    try {
+      const button = mounted.container.querySelector<HTMLButtonElement>('[data-sidebar-right-guide-entry="dsh-better-sidebar:sidechat"] button')!
+      await act(async () => { button.click(); button.click(); await vi.advanceTimersByTimeAsync(30_000) })
+      expect(actions.openResource).not.toHaveBeenCalled()
+      byId.first = {}
+      await act(async () => { button.click() })
+      expect(fork).toHaveBeenCalledTimes(1)
+      expect(actions.openResource).toHaveBeenCalledExactlyOnceWith('dsh-resource://sidechat/session/first', { replaceTab: true })
+    } finally {
+      bindOfficialSidechatFork(undefined)
+      log.mockRestore()
+      mounted.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['TimeoutError', 'contextDiagnosticsTimeout'],
     ['Error', 'sideChatNeedsTurn'],

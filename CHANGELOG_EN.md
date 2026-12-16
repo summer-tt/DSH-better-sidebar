@@ -4,6 +4,11 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### Unreleased
+
+- Fixed a failure to open newly created remote side conversations. The start page now prompts you to retry if the session list takes too long to sync.
+- The model selector in side conversations now shows the model name and settings as space permits. Open the selector to see the full settings in a narrow pane.
+
 ### v0.35.1+1.2
 
 - Side chat now installs the exact plugin release for the running DSH host and only enables bundles already present. Failed installs show the available pnpm error code or version conflict and stop after one attempt.

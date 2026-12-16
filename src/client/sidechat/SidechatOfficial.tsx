@@ -1,6 +1,6 @@
 /**
- * The OFFICIAL side-conversation backend: the host's own fork at the latest
- * completed turn, rendered in the host's Side chat tab.
+ * The official side-conversation backend forks at the latest stored event,
+ * including a running turn, and renders in the host's Side chat tab.
  *
  * The official `@deepseek-ai/dsh-client-ui-sidechat` plugin is the product
  * backend now. Everything downstream of an entry point belongs to the host:
@@ -18,6 +18,7 @@
 import type { ReactNode } from 'react'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Context } from '../../shared/context-types.ts'
+import type { SidechatSessionsFace } from './sidechat-list.ts'
 
 /** The official side-conversation plugin's package id (its tab type id too). */
 export const OFFICIAL_SIDECHAT_PLUGIN_ID = '@deepseek-ai/dsh-client-ui-sidechat'
@@ -43,8 +44,7 @@ interface OfficialSidebarRight {
 }
 
 /** The session service slice the official flow uses (structurally the host's). */
-interface OfficialSessions {
-  binding?(id: string): unknown
+interface OfficialSessions extends SidechatSessionsFace {
   scope?(id: string): Context | undefined
 }
 
@@ -63,11 +63,43 @@ export type OfficialSidechatFork = (sessionId: string) => Promise<RemoteResult<{
  * from a `ctx.inject(['remote.sidechat'], …)` callback and clears it again
  * when the official plugin unloads.
  */
-let officialFork: OfficialSidechatFork | undefined
+let officialRemote: { fork: OfficialSidechatFork; lifetime: AbortController } | undefined
 
 /** Bind or clear the official `sidechat/fork` Remote (called by the client entry). */
 export function bindOfficialSidechatFork(fork: OfficialSidechatFork | undefined): void {
-  officialFork = fork
+  if (officialRemote?.fork === fork) return
+  officialRemote?.lifetime.abort()
+  officialRemote = fork && { fork, lifetime: new AbortController() }
+}
+
+// The fork response and list updates travel independently. The resource cannot
+// retain a child until the client knows its exact (possibly virtual) id.
+async function waitForListedChild(ctx: Context, childId: string, signal: AbortSignal): Promise<void> {
+  const sessions = ctx.get('sessions') as unknown as OfficialSessions | undefined
+  const list = sessions?.list
+  if (!list) throw new Error('the session list is unavailable')
+  const listed = () => list.getSnapshot().byId[childId] !== undefined
+  if (listed()) return
+
+  let unsubscribe: (() => void) | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    await new Promise<void>((resolve, reject) => {
+      onAbort = () => reject(signal.reason)
+      signal.addEventListener('abort', onAbort, { once: true })
+      timer = setTimeout(() => {
+        reject(new DOMException('Side conversation registration timed out', 'TimeoutError'))
+      }, 30_000)
+      const check = () => { if (listed()) resolve() }
+      unsubscribe = list.subscribe(check)
+      check()
+    })
+  } finally {
+    clearTimeout(timer)
+    if (onAbort) signal.removeEventListener('abort', onAbort)
+    unsubscribe?.()
+  }
 }
 
 /**
@@ -148,38 +180,31 @@ function seedOfficialDraft(ctx: Context, childId: string, text: string): void {
 }
 
 /**
- * Fork a side conversation with the host's own semantics and open it in the
- * official Side chat tab.
- *
- * Mirrors the official plugin's control exactly: fork at the latest completed
- * turn, tag the child `origin: 'side'` (kept out of the left sidebar), open it
- * beside the conversation that was on screen. A source without a completed turn
- * rejects — the caller surfaces that as a normal failure.
+ * Fork a side conversation and return its id once the tab can retain it.
  * @param ctx - the client context.
  * @param sessionId - the conversation the side chat starts from.
  * @param draft - text to pre-fill into the child's composer.
  * @returns the child Session id.
  */
 export async function forkOfficialSidechat(ctx: Context, sessionId: string, draft = ''): Promise<string> {
-  const fork = officialFork
-  if (fork === undefined) throw new Error('the official side conversation API is unavailable')
-  // DSH 0.2.3-alpha.4 moved the side conversation to the official plugin's
-  // `sidechat` Remote: the HOST cuts at the latest event (a running turn
-  // included), numbers the title, rejects side/subagent sources, and records
-  // the child in the source's `sideConversations` projection — which is what
-  // lets the Session panel reopen it. A bare `sessions.fork` no longer does
-  // any of that.
-  const forked = await fork(sessionId)
-  if (!forked.ok) {
-    const partial = forked.error.details?.sessionId
-    if (forked.error.code === 'session/workspace-attach-failed' && partial !== undefined) {
-      // Published child whose Workspace attachment failed: still return it.
-      seedOfficialDraft(ctx, partial, draft)
-      return partial
+  const remote = officialRemote
+  if (!remote) throw new Error('the official side conversation API is unavailable')
+  const { signal } = remote.lifetime
+  const forked = await remote.fork(sessionId)
+  signal.throwIfAborted()
+  let childId: string
+  if (forked.ok) {
+    childId = forked.value.sessionId
+  } else {
+    // A failed workspace attachment can still leave a published child.
+    const { code, details } = forked.error
+    if (code !== 'session/workspace-attach-failed' || !details?.sessionId) {
+      throw new Error(code ?? 'sidechat/fork failed')
     }
-    throw new Error(forked.error.code ?? 'sidechat/fork failed')
+    childId = details.sessionId
   }
-  const childId = forked.value.sessionId
+  await waitForListedChild(ctx, childId, signal)
+  signal.throwIfAborted()
   seedOfficialDraft(ctx, childId, draft)
   return childId
 }

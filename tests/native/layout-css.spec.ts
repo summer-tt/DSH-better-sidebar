@@ -1,12 +1,43 @@
 /**
  * layout.css must let the DSH conversation column shrink below its content
  * size. Without min-height:0 a long unbreakable URL grows the grid item
- * past the viewport and clips the composer.
+ * past the viewport and clips the composer. Inside a side conversation only
+ * the permission control is always compact. The Host owns the model layout.
  */
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync('src/client/shell/layout.css', 'utf8')
+
+describe('side conversation composer', () => {
+  it.each(['wide', 'compact'])('preserves the Host model display in a %s row', (mode) => {
+    const fixture = document.createElement('div')
+    fixture.setAttribute('data-sidechat', '')
+    // Simulate the two Host layout decisions. jsdom has no width measurement.
+    const text = mode === 'wide' ? 'inline-flex' : 'none'
+    const icon = mode === 'wide' ? 'none' : 'block'
+    fixture.innerHTML = `
+      <style>.model-label { display: ${text} } .model-icon { display: ${icon} }</style>
+      <style>${css}</style>
+      <div data-slot="conversation.input.model"><button>
+        <svg class="model-icon"></svg><span class="model-label">Model · High</span>
+      </button></div>
+      <div data-slot="conversation.input.permission"><button>
+        <span class="permission-icon"></span><span class="permission-label">Access mode</span>
+      </button></div>`
+    document.body.append(fixture)
+    try {
+      const display = (selector: string) => getComputedStyle(fixture.querySelector(selector)!).display
+      expect(display('.model-label')).toBe(text)
+      expect(display('.model-icon')).toBe(icon)
+      expect(display('.permission-icon')).not.toBe('none')
+      expect(display('.permission-label')).toBe('none')
+    } finally {
+      fixture.remove()
+    }
+  })
+})
 
 describe('layout.css conversation column', () => {
   it('leaves submenu placement to the host instead of flip-flopping it in CSS', () => {

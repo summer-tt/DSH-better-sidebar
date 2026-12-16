@@ -83,8 +83,8 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   await expect(page.locator('[data-sidebar-surface="sidechat-hub"]')).toHaveCount(0)
   await expect(stripTabs(page), 'the guide tab is replaced, not kept beside it').toHaveCount(1)
   // 2. Wide row: the plugin's actions are their own glyphs (new / selector /
-  // save); the Host's two widest controls are icon-only. The narrow "more"
-  // menu is NOT rendered while the row has room.
+  // save). Only permission is always icon-only. The Host decides when the
+  // model label fits, independently of the plugin's narrow "more" menu.
   await expect(page.locator('[data-better-sidechat-actions]')).toHaveCount(1)
   const quickNew = page.locator('[data-better-sidechat-quick-new]')
   const quickSwitch = page.locator('[data-better-sidechat-quick-switch]')
@@ -104,9 +104,13 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   const permission = page.locator('[data-sidechat] [data-slot="conversation.input.permission"] button')
   const model = page.locator('[data-sidechat] [data-slot="conversation.input.model"] button')
   expect((await permission.boundingBox())?.width ?? 999).toBeLessThan(40)
-  expect((await model.boundingBox())?.width ?? 999).toBeLessThan(40)
-  // The collapsed glyphs are still the Host's own controls: they keep their
-  // accessible names (the labels are only visually hidden) and stay enabled.
+  await expect(model).toBeVisible()
+  await expect.poll(() => model.evaluate(button => {
+    if (!(button instanceof HTMLButtonElement)) return false
+    const compact = getComputedStyle(button).getPropertyValue('--dsh-composer-model-text-display').trim() === 'none'
+    return compact ? (button.querySelector('svg')?.getClientRects().length ?? 0) > 0 : button.innerText.trim().length > 0
+  })).toBe(true)
+  // Both Host controls keep their accessible names and stay enabled.
   expect(await permission.getAttribute('aria-label')).toContain('Access mode')
   await expect(permission).toBeEnabled()
   expect(await model.getAttribute('aria-label')).toContain('Select model')

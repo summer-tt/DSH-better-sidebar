@@ -6,24 +6,44 @@
  * `sidechat` kind; the flow itself must mirror the official control (fork at
  * the latest completed turn, tag the child `origin: 'side'`, open beside the
  * mounted conversation) and seed the child's composer with the draft our
- * selection/clue entry points carry.
+ * selection/clue entry points carry. A Remote reply may precede the local
+ * list row. Until that row exists neither a tab nor a draft can use the id.
  */
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   OFFICIAL_SIDECHAT_PLUGIN_ID,
   bindOfficialSidechatFork,
+  forkOfficialSidechat,
   officialSidechatInstalled,
   openOfficialSidechat,
   sidechatSourceOf,
   sidechatUsesOfficialEngine,
 } from '../../src/client/sidechat/SidechatOfficial.tsx'
 
+function sessionList(...ids: string[]) {
+  const listeners = new Set<() => void>()
+  let byId = Object.fromEntries(ids.map(id => [id, { id }]))
+  return {
+    getSnapshot: () => ({ byId }),
+    subscribe: vi.fn((listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }),
+    publish(id: string) {
+      byId = { ...byId, [id]: { id } }
+      for (const listener of listeners) listener()
+    },
+    listeners,
+  }
+}
+
 function contextWith(opts: {
   official?: string | undefined
   engine?: string
   fork?: (request: { sessionId: string }) => Promise<unknown>
   remoteAvailable?: boolean
+  list?: ReturnType<typeof sessionList>
   binding?: unknown
   scope?: unknown
   openResourceIn?: (sessionId: string, address: string) => void
@@ -39,14 +59,15 @@ function contextWith(opts: {
     getSnapshot: () => ({ prefs: {} }),
     subscribeState: () => () => {},
   }
+  const list = opts.list ?? sessionList('main-1', 'child-1')
+  const sessions = { list, binding: () => opts.binding, scope: () => opts.scope }
   const ctx = {
+    sessions,
     get(key: string) {
       if (key === 'sidebarRightTabs') {
         return { get: (kind: string) => (kind === 'sidechat' && opts.official !== undefined ? { id: opts.official } : undefined) }
       }
-      if (key === 'sessions') {
-        return { binding: () => opts.binding, scope: () => opts.scope }
-      }
+      if (key === 'sessions') return sessions
       if (key === 'sidebarRight') {
         return {
           mounted: { getSnapshot: () => opts.mounted ?? 'main-1' },
@@ -75,10 +96,13 @@ function contextWith(opts: {
       return fork(request) as Promise<never>
     })
   }
-  return { ctx: ctx as never, calls }
+  return { ctx: ctx as never, calls, list }
 }
 
-afterEach(() => { bindOfficialSidechatFork(undefined) })
+afterEach(() => {
+  bindOfficialSidechatFork(undefined)
+  vi.useRealTimers()
+})
 
 describe('official side-chat detection', () => {
   it('is installed only while the official plugin holds the sidechat kind', () => {
@@ -110,19 +134,88 @@ describe('side-conversation source', () => {
 describe('official fork flow', () => {
   it('forks with the official semantics and opens the child address beside the mounted conversation', async () => {
     vi.useFakeTimers()
-    try {
-      const h = contextWith({ official: OFFICIAL_SIDECHAT_PLUGIN_ID, scope: {} })
-      const childId = await openOfficialSidechat(h.ctx, 'main-1', '  hello draft  ')
-      expect(childId).toBe('child-1')
-      expect(h.calls.fork).toEqual([{ sessionId: 'main-1' }])
-      expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: 'dsh-resource://sidechat/session/child-1' }])
-      // The draft is seeded once the tab retains the child; the first attempt
-      // is already enough in this fake.
-      vi.advanceTimersByTime(0)
-      expect(h.calls.drafts).toEqual(['  hello draft  '])
-    } finally {
-      vi.useRealTimers()
-    }
+    const h = contextWith({ official: OFFICIAL_SIDECHAT_PLUGIN_ID, scope: {} })
+    const childId = await openOfficialSidechat(h.ctx, 'main-1', '  hello draft  ')
+    expect(childId).toBe('child-1')
+    expect(h.list.subscribe).not.toHaveBeenCalled()
+    expect(h.calls.fork).toEqual([{ sessionId: 'main-1' }])
+    expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: 'dsh-resource://sidechat/session/child-1' }])
+    vi.advanceTimersByTime(0)
+    expect(h.calls.drafts).toEqual(['  hello draft  '])
+  })
+
+  it('holds the guide fork result until the exact child appears in the client list', async () => {
+    vi.useFakeTimers()
+    const h = contextWith({ list: sessionList('main-1') })
+    const replaceTab = vi.fn()
+    const pending = forkOfficialSidechat(h.ctx, 'main-1').then(replaceTab)
+    await vi.advanceTimersByTimeAsync(0)
+    h.list.publish('another-child')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replaceTab).not.toHaveBeenCalled()
+    expect(h.list.listeners.size).toBe(1)
+    h.list.publish('child-1')
+    await pending
+    expect(replaceTab).toHaveBeenCalledExactlyOnceWith('child-1')
+    expect(h.list.listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('waits for the Zen child before opening a tab or starting the draft retries', async () => {
+    vi.useFakeTimers()
+    const childId = 'zr~peer~child-1'
+    const h = contextWith({
+      list: sessionList('main-1', 'child-1'), scope: {},
+      fork: async () => ({ ok: true, value: { sessionId: childId } }),
+    })
+    const pending = openOfficialSidechat(h.ctx, 'main-1', 'draft')
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(h.calls.drafts).toEqual([])
+    expect(h.calls.open).toEqual([])
+    h.list.publish(childId)
+    await expect(pending).resolves.toBe(childId)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: `dsh-resource://sidechat/session/${childId}` }])
+    expect(h.calls.drafts).toEqual(['draft'])
+    expect(h.list.listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('rejects at 30 seconds and ignores a late registration without opening or seeding', async () => {
+    vi.useFakeTimers()
+    const h = contextWith({ list: sessionList('main-1'), scope: {} })
+    const resolved = vi.fn()
+    const rejected = vi.fn()
+    void openOfficialSidechat(h.ctx, 'main-1', 'draft').then(resolved, rejected)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(resolved).not.toHaveBeenCalled()
+    expect(rejected).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: 'TimeoutError', message: expect.stringContaining('timed out'),
+    }))
+    expect(h.list.listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+    h.list.publish('child-1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.calls.open).toEqual([])
+    expect(h.calls.drafts).toEqual([])
+  })
+
+  it('cancels pending registration when the official Remote is unbound', async () => {
+    vi.useFakeTimers()
+    const h = contextWith({ list: sessionList('main-1'), scope: {} })
+    const pending = openOfficialSidechat(h.ctx, 'main-1', 'draft')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.list.listeners.size).toBe(1)
+    bindOfficialSidechatFork(undefined)
+    await expect(pending).rejects.toThrow()
+    expect(h.list.listeners.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+    h.list.publish('child-1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.calls.open).toEqual([])
+    expect(h.calls.drafts).toEqual([])
   })
 
   it('opens beside the SESSION on screen even when the request came from another one', async () => {
@@ -140,13 +233,22 @@ describe('official fork flow', () => {
     expect(h.calls.open).toHaveLength(0)
   })
 
-  it('opens the child a failed workspace attachment still published', async () => {
+  it('waits for the child a failed workspace attachment still published', async () => {
+    vi.useFakeTimers()
     const h = contextWith({
       official: OFFICIAL_SIDECHAT_PLUGIN_ID,
+      list: sessionList('main-1'), scope: {},
       fork: async () => ({ ok: false, error: { code: 'session/workspace-attach-failed', details: { sessionId: 'child-9' } } }),
     })
-    await expect(openOfficialSidechat(h.ctx, 'main-1')).resolves.toBe('child-9')
+    const pending = openOfficialSidechat(h.ctx, 'main-1', 'draft')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(h.calls.open).toEqual([])
+    expect(h.calls.drafts).toEqual([])
+    h.list.publish('child-9')
+    await expect(pending).resolves.toBe('child-9')
+    await vi.advanceTimersByTimeAsync(0)
     expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: 'dsh-resource://sidechat/session/child-9' }])
+    expect(h.calls.drafts).toEqual(['draft'])
   })
 
   it('refuses to run without the official Remote', async () => {

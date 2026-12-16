@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Start-page component and catalog: the chain component's cards, the More
- * card, hidden entries, the terminal shell menu, and the registry catalog.
+ * card, hidden entries, side-chat failure notices, the terminal shell menu,
+ * and the registry catalog.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
@@ -9,6 +10,8 @@ import { renderToString } from 'react-dom/server'
 import { act } from 'react-dom/test-utils'
 import { GuideGrid, NativeGuide } from '../../src/client/native/Guide.tsx'
 import { GuideOrderList } from '../../src/client/native/GuideOrder.tsx'
+import { t } from '../../src/client/locales/index.ts'
+import { bindOfficialSidechatFork, OFFICIAL_SIDECHAT_PLUGIN_ID } from '../../src/client/sidechat/SidechatOfficial.tsx'
 import { createNativeGuideCatalog, mergeGuideEntries } from '../../src/client/native/guide-catalog.ts'
 import { registerNativeSurface } from '../../src/client/native/index.ts'
 import { createNativeTabRecords } from '../../src/client/native/TabAdapter.tsx'
@@ -312,6 +315,41 @@ describe('GuideGrid', () => {
 })
 
 describe('NativeGuide', () => {
+  it.each([
+    ['TimeoutError', 'contextDiagnosticsTimeout'],
+    ['Error', 'sideChatNeedsTurn'],
+  ] as const)('shows the matching side-chat notice for %s without replacing the guide', async (name, key) => {
+    const store = createSidebarStore()
+    store.setSession('s1')
+    const cards = [{ ...entry('dsh-better-sidebar:sidechat'), descriptorId: 'sidechat' }]
+    const actions = { openTab: vi.fn(), openResource: vi.fn(), close: vi.fn() }
+    const ctx = {
+      get: (key: string) => key === 'sidebarRightTabs' ? { get: () => ({ id: OFFICIAL_SIDECHAT_PLUGIN_ID }) } : undefined,
+    }
+    const mounted = renderRoot(createElement(NativeGuide, {
+      ctx: ctx as never, sessionId: 's1', store, service: createBetterSidebarService(store),
+      catalog: { getSnapshot: () => cards, subscribe: () => () => {} },
+      useTabInfo: () => ({ tab: { actions } }),
+    }))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    bindOfficialSidechatFork(async () => {
+      if (name === 'TimeoutError') throw Object.assign(new Error('registration timed out'), { name })
+      return { ok: false, error: { code: 'session/fork-unavailable' } }
+    })
+    try {
+      const button = mounted.container.querySelector<HTMLButtonElement>('[data-sidebar-right-guide-entry="dsh-better-sidebar:sidechat"] button')
+      await act(async () => { button!.click() })
+      expect(mounted.container.querySelector('[data-better-sidechat-fork-notice]')?.textContent).toBe(t(key))
+      expect(actions.openResource).not.toHaveBeenCalled()
+      expect(actions.openTab).not.toHaveBeenCalled()
+      expect(actions.close).not.toHaveBeenCalled()
+    } finally {
+      bindOfficialSidechatFork(undefined)
+      log.mockRestore()
+      mounted.unmount()
+    }
+  })
+
   it('renders from a real store and catalog without losing their method receivers', () => {
     const store = createSidebarStore()
     store.setSession('s1')

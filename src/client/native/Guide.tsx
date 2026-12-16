@@ -400,9 +400,7 @@ export function NativeGuide(props: NativeGuideProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const width = useGuideWidth(rootRef)
   const actions = useTabInfo?.()?.tab.actions
-  // A fork needs a started turn; when the click cannot start one, say so
-  // instead of leaving the guide silently unchanged.
-  const [forkNotice, setForkNotice] = useState(false)
+  const [forkNotice, setForkNotice] = useState<'sideChatNeedsTurn' | 'contextDiagnosticsTimeout' | 'contextDiagnosticsOpenFailed'>()
 
   /**
    * The order a reorder press builds on, read at CLICK time. The store is
@@ -430,7 +428,7 @@ export function NativeGuide(props: NativeGuideProps) {
       // Fork first, then REPLACE this guide tab with the conversation: the
       // guide sheet disappears exactly like the host's own card opens, instead
       // of leaving a "Start" tab beside the new conversation.
-      setForkNotice(false)
+      setForkNotice(undefined)
       void forkOfficialSidechat(ctx, sidechatSourceOf(ctx, sessionId), '').then(childId => {
         const address = officialSidechatAddress(childId)
         if (actions.openResource !== undefined) {
@@ -442,8 +440,14 @@ export function NativeGuide(props: NativeGuideProps) {
         const right = ctx.get('sidebarRight') as { openResourceIn?: (session: string, address: string) => void } | undefined
         right?.openResourceIn?.(sessionId, address)
       }).catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
         console.error('[dsh-better-sidebar] new side conversation failed:', error)
-        setForkNotice(true)
+        if ((error instanceof DOMException || error instanceof Error) && error.name === 'TimeoutError') {
+          setForkNotice('contextDiagnosticsTimeout')
+        } else {
+          setForkNotice(error instanceof Error && error.message === 'session/fork-unavailable'
+            ? 'sideChatNeedsTurn' : 'contextDiagnosticsOpenFailed')
+        }
       })
       return
     }
@@ -480,7 +484,7 @@ export function NativeGuide(props: NativeGuideProps) {
       />
       {forkNotice && (
         <div className={css.forkNotice} role="status" data-better-sidechat-fork-notice="">
-          {t('sideChatNeedsTurn')}
+          {t(forkNotice)}
         </div>
       )}
     </div>

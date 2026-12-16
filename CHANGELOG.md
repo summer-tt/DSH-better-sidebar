@@ -2,6 +2,10 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
+### v0.35.1+1.2
+
+- 修复侧边对话插件的安装。现在按运行中的 DSH 版本精确安装，已安装但停用的插件只需重新启用。安装失败时会显示可用的 pnpm 错误码或版本冲突信息，并停止重试。
+
 ### v0.35.1+1.1
 
 - 基于上游 0.35.1 适配 DSH 0.3.0-rc.2，保留文件工具栏的“跟随 Git worktree”开关。切换时取消旧搜索，按实际搜索目录打开结果。已打开的绝对路径文件保留未保存的内容。

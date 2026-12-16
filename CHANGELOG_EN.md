@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### v0.35.1+1.2
+
+- Side chat now installs the exact plugin release for the running DSH host and only enables bundles already present. Failed installs show the available pnpm error code or version conflict and stop after one attempt.
+
 ### v0.35.1+1.1
 
 - Updated the Git build to upstream 0.35.1 for DSH 0.3.0-rc.2. **Follow Git worktree** remains available in the Files toolbar. Switching modes cancels the previous search, opens results relative to the directory actually searched and preserves unsaved edits in files opened by absolute path.

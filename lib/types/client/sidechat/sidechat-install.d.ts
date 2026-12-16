@@ -13,17 +13,6 @@
  * Host marks `restart-required` needs an application restart.
  */
 import type { Context } from '../../shared/context-types.ts';
-/**
- * The official plugin release that matches this plugin's DSH baseline.
- *
- * DSH's alpha line publishes every client package at the HOST version, so the
- * official side-chat plugin version is the peer baseline (kept in step with
- * `engines.dsh` by tests/sidechat-install.spec.ts). The registry's `latest`
- * tag on this line is older than the Host, and a dist-tag spec is not
- * guaranteed to resolve through every mirror, so the exact version goes
- * first and the tags are only fallbacks.
- */
-export declare const OFFICIAL_SIDECHAT_VERSION = "0.3.0-rc.1";
 /** The outcome the hub renders. */
 export type OfficialSidechatEnsure = 
 /** Installed and enabled: the hub can offer side conversations now. */

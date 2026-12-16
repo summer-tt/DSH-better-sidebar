@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git 版 `0.35.1+1.2`** 在文件工具栏保留了“跟随 Git worktree”开关。关闭后，文件树使用 Host 返回的会话当前工作目录。每次切换都会立即刷新目录和搜索结果。Git 包 `github:summer-tt/DSH-better-sidebar#main` 自带构建产物。本地打包请用 `npm pack` 保留 `+1.2` 后缀。下文的 npm 安装命令适用于上游版本。
+> **Git 版 `0.35.1+1.3`** 在文件工具栏保留了“跟随 Git worktree”开关。关闭后，文件树使用 Host 返回的会话当前工作目录。每次切换都会立即刷新目录和搜索结果。Git 包 `github:summer-tt/DSH-better-sidebar#main` 自带构建产物。本地打包请用 `npm pack` 保留 `+1.3` 后缀。下文的 npm 安装命令适用于上游版本。
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # 要求 DSH 0.3.0-rc.1+，装完按 Cmd/Ctrl+Shift+R 硬刷新

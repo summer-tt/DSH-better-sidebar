@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git build `0.35.1+1.2`** includes **Follow Git worktree** on the Files toolbar. Turn it off to browse the current session directory reported by the host. The tree and search refresh immediately. The Git package `github:summer-tt/DSH-better-sidebar#main` includes prebuilt bundles. Use `npm pack` to preserve the `+1.2` suffix when packaging locally. The npm instructions below apply to upstream releases.
+> **Git build `0.35.1+1.3`** includes **Follow Git worktree** on the Files toolbar. Turn it off to browse the current session directory reported by the host. The tree and search refresh immediately. The Git package `github:summer-tt/DSH-better-sidebar#main` includes prebuilt bundles. Use `npm pack` to preserve the `+1.3` suffix when packaging locally. The npm instructions below apply to upstream releases.
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+, then hard-refresh (Cmd/Ctrl+Shift+R)

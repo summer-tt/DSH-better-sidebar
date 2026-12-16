@@ -4,9 +4,9 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
-### Unreleased
+### v0.35.1+1.3
 
-- Fixed a failure to open newly created remote side conversations. The start page now prompts you to retry if the session list takes too long to sync.
+- Fixed a failure to open newly created remote side conversations. Switching sessions while the list syncs keeps the side conversation with its original parent. After a sync timeout, retrying from the same start tab opens the existing conversation.
 - The model selector in side conversations now shows the model name and settings as space permits. Open the selector to see the full settings in a narrow pane.
 
 ### v0.35.1+1.2

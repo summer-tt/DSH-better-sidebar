@@ -1,6 +1,6 @@
 /**
- * The OFFICIAL side-conversation backend: the host's own fork at the latest
- * completed turn, rendered in the host's Side chat tab.
+ * The official side-conversation backend forks at the latest stored event,
+ * including a running turn, and renders in the host's Side chat tab.
  *
  * The official `@deepseek-ai/dsh-client-ui-sidechat` plugin is the product
  * backend now. Everything downstream of an entry point belongs to the host:
@@ -73,20 +73,17 @@ interface OfficialConversationProps {
 export declare function officialSidechatInstalled(ctx: Context): boolean;
 /** Whether the plugin should use the official engine for a new side chat. */
 export declare function sidechatUsesOfficialEngine(ctx: Context): boolean;
-/**
- * Fork a side conversation with the host's own semantics and open it in the
- * official Side chat tab.
- *
- * Mirrors the official plugin's control exactly: fork at the latest completed
- * turn, tag the child `origin: 'side'` (kept out of the left sidebar), open it
- * beside the conversation that was on screen. A source without a completed turn
- * rejects — the caller surfaces that as a normal failure.
- * @param ctx - the client context.
- * @param sessionId - the conversation the side chat starts from.
- * @param draft - text to pre-fill into the child's composer.
- * @returns the child Session id.
- */
-export declare function forkOfficialSidechat(ctx: Context, sessionId: string, draft?: string): Promise<string>;
+/** A single guide tab owns its retry state. Never share it across tabs or Remote lifetimes. */
+export interface SidechatAttempt {
+    readonly source: string;
+    pending: boolean;
+    published?: {
+        id: string;
+        signal: AbortSignal;
+    };
+}
+/** Fork once, then wait until the client can retain the published child. */
+export declare function forkOfficialSidechat(ctx: Context, sessionId: string, draft?: string, attempt?: SidechatAttempt): Promise<string>;
 export declare function openOfficialSidechat(ctx: Context, sessionId: string, draft?: string): Promise<string>;
 /**
  * Resolve the conversation a new side chat forks from.

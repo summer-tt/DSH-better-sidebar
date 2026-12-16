@@ -1,7 +1,7 @@
-import type { Context } from '../../context-types.ts';
-import type { SessionScope } from '../api.ts';
+import type { Context } from '../../shared/context-types.ts';
+import type { SessionScope } from '../shell/api.ts';
 import { type GraphDetailsSelection } from './GitGraphSection.tsx';
-import type { SidebarDiffRef } from '../state.ts';
+import type { SidebarDiffRef } from '../shell/state.ts';
 /**
  * How many scopes' commit drafts are remembered. The lens is a kept-mounted tab
  * body, so this record lives for the page: without a bound, a session that

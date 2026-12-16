@@ -107,13 +107,27 @@ test('the explorer stays under the session cwd and a relative link opens the fil
   await page.locator('[data-sidebar-right-guide-entry="files"]').click()
   const follow = pane.getByRole('button', { name: 'Follow Git worktree' })
   await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  // A narrow dock must place the controls below the search field, without clipping them.
+  const narrow = await follow.evaluate(button => {
+    const tree = button.closest<HTMLElement>('[data-sidebar-surface="files"]')!
+    const previous = tree.style.maxWidth
+    try {
+      tree.style.maxWidth = '220px'
+      const search = tree.querySelector<HTMLInputElement>('input[type="search"]')!.getBoundingClientRect()
+      const panel = tree.getBoundingClientRect()
+      const buttons = [...button.parentElement!.querySelectorAll('button')].map(item => item.getBoundingClientRect())
+      return buttons.length >= 5 && buttons.every(rect => rect.top >= search.bottom && rect.left >= panel.left && rect.right <= panel.right)
+    } finally {
+      tree.style.maxWidth = previous
+    }
+  })
+  expect(narrow).toBe(true)
   for (const state of ['false', 'true']) {
     const refresh = page.waitForRequest(req => req.url().endsWith('/sidebar/api/session.cwd'))
     await follow.click()
     await expect(follow).toHaveAttribute('aria-pressed', state)
     await refresh
   }
-
 
   const readmeRow = pane.locator('[role="button"][title$="README.md"]:visible')
   await expect(readmeRow, 'the subdirectory\'s own file must appear in the explorer').toHaveCount(1, { timeout: 30_000 })

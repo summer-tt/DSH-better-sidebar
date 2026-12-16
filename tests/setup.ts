@@ -34,6 +34,8 @@ Object.assign(process.env, {
   DSH_HOME: join(home, '.dsh'), DSH_AGENTS_HOME: join(home, '.agents'),
   XDG_CACHE_HOME: join(home, '.cache'), NO_PROXY: '*', GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_TERMINAL_PROMPT: '0',
+  // TMPDIR may live inside the checkout. Fixtures must never discover its Git history.
+  GIT_CEILING_DIRECTORIES: home,
 })
 // Use a fallback identity, leaving each fixture's local user config in charge.
 writeFileSync(join(home, '.gitconfig'), '[user]\nname = Sidebar Test\nemail = sidebar@example.invalid\n')

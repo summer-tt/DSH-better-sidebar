@@ -22,9 +22,11 @@
  * strip-less preview keeps the button in the diff head (its only row).
  */
 import { type ReactNode } from 'react';
-import type { Context } from '../../context-types.ts';
-import type { SessionScope } from '../api.ts';
-import type { SidebarDiffRef, SidebarTab } from '../state.ts';
+import type { Context } from '../../shared/context-types.ts';
+import type { SessionScope } from '../shell/api.ts';
+import type { SidebarDiffRef, SidebarTab } from '../shell/state.ts';
+import { type ParsedDiff } from '../diff/rows.ts';
+import type { CommitFileChange } from './CommitDetails.tsx';
 import { type FileOp } from './ops.ts';
 /**
  * Clamp one pane height to the pane's own bounds: never below the content
@@ -73,6 +75,17 @@ export declare function PaneTabStrip(props: {
 }): import("react").JSX.Element;
 /** The diff tab a git preview expands into (the shell owns placement). */
 export declare function diffTabOf(ref: SidebarDiffRef): SidebarTab;
+/** What a caller-hosted view receives from the pane (see {@link DiffPaneProps.bodies}). */
+export interface PaneBodyContext {
+    /** The git target's patch parse, or null while it loads / for op targets. */
+    parsed: ParsedDiff | null;
+    /** The commit's changed files, in patch order ([] for non-commit targets). */
+    files: readonly CommitFileChange[];
+    /** Show one file of the previewed commit in the content tab. */
+    onOpenFile(path: string): void;
+    /** The file the content tab currently shows ('' before one is chosen). */
+    selectedPath: string;
+}
 export interface DiffPaneProps {
     target: ChangesPreview;
     ctx: Context;
@@ -88,8 +101,12 @@ export interface DiffPaneProps {
      *  id with nothing to show renders its empty state instead of vanishing).
      *  Omitted, the set is composed from what this target actually offers. */
     tabs?: readonly PaneTab[];
-    /** Bodies for ids the pane does not build itself (the caller's views). */
-    bodies?: Readonly<Record<string, ReactNode>>;
+    /** Bodies for ids the pane does not build itself (the caller's views). A
+     *  body may be a function: the pane hands it what only the pane holds — the
+     *  git target's patch parse, the changed-file summary and the commit file
+     *  opener — so the details card can list a commit's files without loading
+     *  the patch a second time. */
+    bodies?: Readonly<Record<string, ReactNode | ((body: PaneBodyContext) => ReactNode)>>;
     /** The active tab id; an id not listed lands on the built-in home. */
     activeTab?: string;
     onSelectTab?(id: string): void;

@@ -2,6 +2,10 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
+### 未发布
+
+- 右键点击侧边对话的标签页，即可选择“重命名”。即使多个标签页同名，也只会修改右键点击的那条对话。
+
 ### v0.35.1+1.5
 
 - 修复热重载后底部工作台按钮出现在窗口左上角、遮挡 macOS 窗口拖动区域的问题。更新插件时会同步刷新已加载的样式。

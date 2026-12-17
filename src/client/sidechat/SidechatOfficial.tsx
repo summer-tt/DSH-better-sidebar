@@ -19,17 +19,14 @@ import type { ReactNode } from 'react'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Context } from '../../shared/context-types.ts'
 import { sidechatTitlePrefix } from '../locales/index.ts'
-import type { SidechatSessionsFace } from './sidechat-list.ts'
+import { SIDECHAT_ADDRESS, type SidechatSessionsFace } from './sidechat-list.ts'
 
 /** The official side-conversation plugin's package id (its tab type id too). */
 export const OFFICIAL_SIDECHAT_PLUGIN_ID = '@deepseek-ai/dsh-client-ui-sidechat'
 
-/** The host resource address of one side conversation child. */
-const OFFICIAL_SIDECHAT_ADDRESS = 'dsh-resource://sidechat/session/'
-
 /** The host resource address that opens one side conversation tab. */
 export function officialSidechatAddress(childId: string): string {
-  return `${OFFICIAL_SIDECHAT_ADDRESS}${encodeURIComponent(childId)}`
+  return `${SIDECHAT_ADDRESS}${encodeURIComponent(childId)}`
 }
 
 /** The host tab registry slice this module probes (never injects). */

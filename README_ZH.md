@@ -61,7 +61,7 @@ dsh plugin --profile web add dsh-better-sidebar@latest   # 要求 DSH 0.3.0-rc.1
   <img alt="基于官方侧边对话插件的侧边对话页与对齐的 composer 控件" src="./docs/screenshots/v034/sidechat.png" width="100%" />
 </div>
 
-- **💬 官方侧边对话**：基于 `@deepseek-ai/dsh-client-ui-sidechat`——点击直接从当前进度分叉、输入框左侧集成与宿主对齐的 **新建 / 切换 / 保存为新会话**、关页签不结束对话、未安装时一键安装启用。
+- **💬 官方侧边对话**使用 `@deepseek-ai/dsh-client-ui-sidechat`，未安装时可一键安装启用。点击即可从当前进度创建分支，输入框左侧提供 **新建 / 切换 / 保存为新会话**。有重命名权限时，右键点击侧边对话的标签页，选择 **重命名**，无需先切换到该对话。发送过消息的对话在关闭标签页后仍会保留。
 
 <table>
   <tr>

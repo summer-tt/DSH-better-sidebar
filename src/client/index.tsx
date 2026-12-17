@@ -38,6 +38,7 @@ import { api, call } from './shell/api.ts'
 import { insertReferenceOrText } from './sidechat/conversation-draft.ts'
 import { bindOfficialSidechatFork, registerOfficialSidechatCover, startSideConversation, type OfficialSidechatFork } from './sidechat/SidechatOfficial.tsx'
 import { registerSidechatComposerMenu } from './sidechat/SidechatHeader.tsx'
+import { registerSidechatTabRename } from './sidechat/tab-rename.ts'
 import { registerOfficialTimelineCover } from './timeline/OfficialCover.tsx'
 import { selectionSettingsOf } from '../shared/selection-settings.ts'
 import { serializeClueToken } from '../clues/context/tokens.ts'
@@ -275,6 +276,10 @@ export function apply(ctx: Context): void {
   ctx.effect(
     () => registerSidechatComposerMenu(ctx),
     'dsh-better-sidebar: side-chat composer menu',
+  )
+  ctx.effect(
+    () => registerSidechatTabRename(ctx),
+    'dsh-better-sidebar: side conversation tab rename',
   )
   // The official engine calls the official plugin's `sidechat/fork` Remote.
   // Cordis only resolves a NESTED Remote namespace for a context that injects

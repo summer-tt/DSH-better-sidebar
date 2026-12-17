@@ -61,7 +61,7 @@ dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc
   <img alt="Official Side Chat tab with aligned composer actions" src="./docs/screenshots/v034/sidechat.png" width="100%" />
 </div>
 
-- **💬 Official Side Chat**: powered by `@deepseek-ai/dsh-client-ui-sidechat` — one-click fork at current progress, host-aligned **New / Switch / Save as new session** composer controls, closing a tab never ends the conversation, and one-click install if missing.
+- **💬 Official Side Chat** uses `@deepseek-ai/dsh-client-ui-sidechat`, with one-click installation if needed. Fork at the current point and use **New / Switch / Save as new session** in the composer. If you have permission, right-click a side conversation tab and choose **Rename** without switching to it. Conversations with sent messages remain available after you close the tab.
 
 <table>
   <tr>

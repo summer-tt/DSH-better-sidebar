@@ -17,6 +17,8 @@
  *    listed in the source Session panel and reopens the same child.
  * 4. "Save as new session" forks an ORDINARY session through `sessions.fork`
  *    and keeps the side conversation's title.
+ * 5. Tab Rename opens the official dialog for the clicked child, even when
+ *    two tabs have the same title and only one is selected.
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +29,7 @@ import { createHostApi, dismissOnboarding, gotoPage, hostRpc, sendFirstMessage, 
 const WORKSPACE_PATH = join(tmpdir(), 'dsh-official-engine-workspace')
 
 let api: APIRequestContext
+let workspaceId = ''
 let seededSessionId = ''
 
 test.skip(process.env.OFFICIAL_SIDECHAT !== '1', 'needs a host with the official side-chat plugin installed')
@@ -35,7 +38,8 @@ test.beforeAll(async () => {
   mkdirSync(WORKSPACE_PATH, { recursive: true })
   api = await createHostApi()
   const workspace = await hostRpc<{ workspace: { workspaceId: string } }>(api, 'workspace.create', { path: WORKSPACE_PATH })
-  const session = await hostRpc<{ sessionId: string }>(api, 'session.create', { workspaceId: workspace.value.workspace.workspaceId })
+  workspaceId = workspace.value.workspace.workspaceId
+  const session = await hostRpc<{ sessionId: string }>(api, 'session.create', { workspaceId })
   seededSessionId = session.value.sessionId
 })
 
@@ -154,6 +158,57 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   expect(survivor?.origin).toBe('side')
   expect(survivor?.parentSessionId).toBe(seededSessionId)
 
+})
+
+test('tab rename targets the clicked side conversation and supports cancellation', async ({ page }) => {
+  const session = await hostRpc<{ sessionId: string }>(api, 'session.create', { workspaceId })
+  const parent = session.value.sessionId
+  const children = async () => (await listedSessions()).filter(row => row.origin === 'side' && row.parentSessionId === parent)
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await gotoPage(page, { session: parent })
+  await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
+  await dismissOnboarding(page)
+  await sendFirstMessage(page)
+  await page.locator('[data-sidebar-right-expand]').first().click()
+  await page.locator('[data-sidebar-right-guide-entry="dsh-better-sidebar:sidechat"]').click()
+  const tabs = stripTabs(page)
+  await expect(tabs).toHaveCount(1)
+  // The first list frame can precede the child's title projection.
+  await expect.poll(async () => (await children()).map(titleOf), { timeout: 15_000 }).toEqual([expect.stringMatching(/\S/)])
+  const first = (await children())[0]!
+  const original = titleOf(first)
+  await page.locator('[data-better-sidechat-quick-new]:visible').click()
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  const name = page.getByRole('textbox', { name: 'Side conversation name', exact: true })
+  const rename = async (index: number) => {
+    await tabs.nth(index).click({ button: 'right' })
+    const menu = page.getByRole('menu')
+    await expect(menu.getByRole('menuitem').first()).toHaveText('Rename')
+    await menu.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+    await expect(name).toBeFocused()
+  }
+  await rename(1)
+  await name.fill(original)
+  await name.press('Enter')
+  await expect(tabs).toHaveText([original, original])
+  await rename(0)
+  await expect(name).toHaveValue(original)
+  await name.fill('Do not save')
+  await name.press('Escape')
+  await expect(name).toBeHidden()
+  await expect(tabs).toHaveText([original, original])
+  await tabs.last().click()
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'false')
+  await rename(0)
+  await name.fill('Renamed child')
+  await name.press('Enter')
+  await expect(tabs).toHaveText(['Renamed child', original])
+  await expect.poll(async () => {
+    const rows = await children()
+    return [rows.find(row => row.sessionId === first.sessionId), rows.find(row => row.sessionId !== first.sessionId)]
+      .map(row => row && titleOf(row))
+  }).toEqual(['Renamed child', original])
 })
 
 test('save as new session promotes the side conversation and keeps its title', async ({ page }) => {

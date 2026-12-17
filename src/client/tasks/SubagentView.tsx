@@ -34,11 +34,9 @@ import { useSyncExternalStore } from 'react'
 import {
   IconRefreshOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { ActionButton, IconButton, Notice } from '../ui/index.ts'
+import { ActionButton, IconButton, Notice, SelectMenu } from '../ui/index.ts'
 import type {
   Context,
-  SidebarClientJobsService,
-  SidebarObservedJob,
   SidebarChildLiveView,
   SidebarSessionList,
   SidebarSubagentAddress,
@@ -53,7 +51,7 @@ import { sessionMetrics } from './session-metrics.ts'
 import { hasTranscriptAside, openTranscriptAside } from './subagent-chat.ts'
 import { teamMembersOf, teamProjectionOf } from './team-projection.ts'
 import { treeSessionIds } from './subagent-lineage.ts'
-import { orderJobs, type TreeJob } from './subagent-jobs.ts'
+import { orderJobs } from './subagent-jobs.ts'
 import { api } from '../shell/api.ts'
 import { usePolling } from '../shell/use-polling.ts'
 import { useNarrowViewport } from '../shell/breakpoints.ts'
@@ -66,7 +64,7 @@ import type { ContextDiagnosticTarget } from '../shell/context-diagnostics.ts'
 import { buildTasksModel, type TasksAgentNode, type TasksFoldNode, type TasksWorkflowNode } from './tasks-model.ts'
 import { TasksGraph } from './TasksGraph.tsx'
 import { TasksTree } from './TasksTree.tsx'
-import { JobsDrawer, JobOutputWindow } from './JobsDrawer.tsx'
+import { JobsDrawer, JobOutputWindow, usePageHidden } from './JobsDrawer.tsx'
 import { AnchoredPopover } from '../shell/AnchoredPopover.tsx'
 import { AgentNodePopover, WorkflowNodePopover } from './TasksPopovers.tsx'
 import { TeamBoard } from './TeamBoard.tsx'
@@ -241,42 +239,45 @@ function useWorkflowRuns(rootId: string | undefined, active: boolean): readonly 
   return runs
 }
 
-/**
- * The tree's background jobs, read through the HOST's client jobs service
- * (`ctx.jobs` — see jobs-client.ts). Watching is per tree session (the host
- * shares one stream between watchers) and only while the page is on screen;
- * a deployment without the service renders no jobs surface at all.
- */
+/** Subscribe once per visible tree, including idle agents with live jobs. */
 function useTreeJobs(
   ctx: Context,
   byId: SidebarSessionList['byId'],
   rootId: string | undefined,
+  sessionId: string,
   active: boolean,
-): {
-  rows: TreeJob[]
-  jobs: SidebarClientJobsService | undefined
-  /** The observed output per job id (the panel picks its own entry). */
-  observed: Readonly<Record<string, SidebarObservedJob | undefined>>
-} {
+) {
   const jobs = useMemo(() => clientJobs(ctx), [ctx])
   const snapshot = useJobsSnapshot(jobs)
-  const treeIds = useMemo(
-    () => (rootId === undefined ? [] : [...treeSessionIds(byId, rootId)]),
-    [byId, rootId],
-  )
-  useJobWatchers(jobs, treeIds, active)
+  const treeIds = useMemo(() => treeSessionIds(byId, rootId), [byId, rootId])
+  const watch = useJobWatchers(jobs, snapshot, treeIds, rootId, sessionId, active)
+  const { pages } = watch
   const rows = useMemo(
-    () => (rootId === undefined ? [] : orderJobs(collectRows(snapshot, byId, new Set(treeIds)))),
-    [snapshot, byId, rootId, treeIds],
+    () => orderJobs(collectRows(snapshot, byId, watch.ids)),
+    [snapshot, byId, watch.ids],
   )
-  return { rows, jobs, observed: snapshot.observed }
+  const options = useMemo(() => {
+    if (pages.length <= 1) return []
+    const pinned = pages[0]![0] === sessionId ? t('contextDiagnosticsTarget') : t('clueSelectionTargetMain')
+    const total = pages.reduce((sum, group) => sum + group.length - 1, 0)
+    return pages.map((group, index) => {
+      const start = index * (pages[0]!.length - 1)
+      return {
+        value: String(index),
+        label: `${pinned} + ${start + 1}–${start + group.length - 1} / ${total}`,
+        description: group.length <= 4
+          ? group.slice(1).map(id => byId[id]?.displayTitle || id).join(' · ') : undefined,
+      }
+    })
+  }, [pages, byId, sessionId])
+  return { rows, jobs, observed: snapshot.observed, watch, options }
 }
 
 /** The open popover of the page (one at a time, anchored). */
 type PagePopover =
   | { kind: 'node'; nodeId: string; anchor: HTMLElement }
   | { kind: 'workflow'; nodeId: string; anchor: HTMLElement }
-  | { kind: 'job'; jobId: string; anchor: HTMLElement }
+  | { kind: 'job'; jobId: string; owner: string; anchor: HTMLElement }
   /** The shared task window; taskId undefined = create mode. */
   | { kind: 'task'; taskId: string | undefined; anchor: HTMLElement }
 
@@ -599,11 +600,13 @@ export function SubagentView(props: {
   const agentCount = totals.count + 1
 
   /** The tree's ordered job rows (owner-labeled, off the host's push roster). */
-  const treeJobs = useTreeJobs(ctx, byId, rootId, active)
+  const pageHidden = usePageHidden()
+  const jobsVisible = active && !pageHidden
+  const treeJobs = useTreeJobs(ctx, byId, rootId, sessionId, jobsVisible)
   const jobRows = treeJobs.rows
   // Only the open panel's job is observed: the host streams output per observer.
-  const openJob = popover?.kind === 'job'
-    ? jobRows.find(row => row.job.id === popover.jobId)
+  const openJob = jobsVisible && popover?.kind === 'job'
+    ? jobRows.find(row => row.job.id === popover.jobId && row.ownerSessionId === popover.owner)
     : undefined
   useJobObservation(treeJobs.jobs, openJob?.ownerSessionId, openJob?.job.id)
   const observedJob = openJob === undefined ? undefined : treeJobs.observed[openJob.job.id]
@@ -647,10 +650,11 @@ export function SubagentView(props: {
   // mirror, a tree switch) closes itself.
   useEffect(() => {
     if (popover === null) return
-    if (popover.kind === 'job' && !jobRows.some(row => row.job.id === popover.jobId)) setPopover(null)
+    if (popover.kind === 'job' && openJob === undefined && (!active || !treeJobs.watch.ids.has(popover.owner)
+      || (jobsVisible && treeJobs.watch.status !== 'loading'))) setPopover(null)
     if (popover.kind === 'node' && !model.some(node => node.id === popover.nodeId)) setPopover(null)
     if (popover.kind === 'workflow' && !model.some(node => node.id === popover.nodeId)) setPopover(null)
-  }, [popover, jobRows, model])
+  }, [popover, openJob, active, jobsVisible, treeJobs.watch.ids, treeJobs.watch.status, model])
 
   /** The current popover's resolved content (subjects re-resolve live). */
   const popoverContent = ((): ReactNode => {
@@ -675,7 +679,7 @@ export function SubagentView(props: {
       )
     }
     if (popover.kind === 'job') {
-      const row = jobRows.find(candidate => candidate.job.id === popover.jobId)
+      const row = openJob
       if (row === undefined) return null
       return (
         <JobOutputWindow
@@ -818,6 +822,25 @@ export function SubagentView(props: {
             />
           )
       )}
+      {treeJobs.options.length > 0 && (
+        <div className={legacy.jobPages}>
+          <span>{t('jobs')}</span>
+          <SelectMenu size="sm" ariaLabel={t('jobs')} options={treeJobs.options}
+            value={String(treeJobs.watch.page)} onChange={value => { treeJobs.watch.selectPage(Number(value)) }} />
+        </div>
+      )}
+      {treeJobs.watch.status === 'loading' && (
+        <Notice kind="loading" role="status">{t('jobs')} · {t('loading')}</Notice>
+      )}
+      {treeJobs.watch.status === 'error' && (
+        <div className={legacy.subagentError} role="alert">
+          <span>{t('jobs')} · {t('error')}</span>
+          <ActionButton variant="outline" size="sm" onClick={treeJobs.watch.retry}>{t('retry')}</ActionButton>
+        </div>
+      )}
+      {treeJobs.watch.status === 'ready' && jobRows.length === 0 && (
+        <Notice kind="empty">{t('jobsCount', { count: 0 })}</Notice>
+      )}
       <JobsDrawer
         rows={jobRows}
         agentCount={agentCount}
@@ -828,11 +851,11 @@ export function SubagentView(props: {
         // The page's own visibility, exactly as the pollers read it: a parked
         // Tasks tab keeps the drawer's rows (they are already rendered) but
         // runs no per-second clock.
-        visible={active}
+        visible={jobsVisible}
         onOpenOutput={(row, anchor) => {
           setPopover(popover?.kind === 'job' && popover.jobId === row.job.id
             ? null
-            : { kind: 'job', jobId: row.job.id, anchor })
+            : { kind: 'job', jobId: row.job.id, owner: row.ownerSessionId, anchor })
         }}
       />
       {/*

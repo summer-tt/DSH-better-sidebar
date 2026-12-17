@@ -209,7 +209,7 @@ interface JobsFeed {
   service: SidebarClientJobsService
   watched: string[]
   released: string[]
-  publish(sessionId: string, jobs: readonly SidebarJobView[]): void
+  publish(sessionId: string, jobs: readonly SidebarJobView[], state?: 'loading' | 'ready' | 'error'): void
 }
 
 function makeJobsFeed(): JobsFeed {
@@ -233,12 +233,13 @@ function makeJobsFeed(): JobsFeed {
       observe: () => () => {},
       kill: async () => {},
     },
-    publish(sessionId, jobs) {
+    publish(sessionId, jobs, state) {
       snapshot = { rows: { ...snapshot.rows, ...(jobs.length === 0 ? {} : { [sessionId]: [...jobs] }) }, observed: {} }
       if (jobs.length === 0) {
         const { [sessionId]: _dropped, ...rest } = snapshot.rows
         snapshot = { rows: rest, observed: {} }
       }
+      if (state) snapshot.rowStates = { [sessionId]: state }
       for (const listener of [...listeners]) listener()
     },
   }
@@ -465,6 +466,25 @@ afterEach(() => {
 })
 
 describe('Sidebar background-activity auto-activation (#162)', () => {
+  it('watches only the current roster while auto-open is enabled and never replays the same job on handover', () => {
+    const sidebar = mountSidebar(1024, false, { prefs: { autoOpenJobs: false } })
+    const { jobs, sessionId, store } = sidebar
+    expect(jobs.watched).toEqual([])
+    act(() => { store.setPrefs({ ...store.getPrefs(), autoOpenJobs: true }) })
+    expect(jobs.watched).toEqual([sessionId])
+    const row = { id: 'bash', label: 'task', kind: 'bash', startedAt: Date.now() + 1, status: 'running' as const }
+    act(() => { jobs.publish(sessionId, [row], 'ready') })
+    expect(sidebar.surface.opens).toHaveLength(1)
+    for (const state of ['loading', 'error'] as const) {
+      act(() => { jobs.publish(sessionId, [], state) })
+      act(() => { jobs.publish(sessionId, [row], 'ready') })
+    }
+    expect(sidebar.surface.opens).toHaveLength(1)
+    expect(jobs.watched).toEqual([sessionId])
+    act(() => { store.setPrefs({ ...store.getPrefs(), autoOpenJobs: false }) })
+    expect(jobs.released).toEqual([sessionId])
+  })
+
   it.each([
     { source: 'subagent', width: 390 },
     { source: 'job', width: 390 },

@@ -7,12 +7,12 @@
  * cursor, which a human pane must never move), and a kill passthrough. The
  * host service replaces all three — and this module is the whole data layer of
  * that swap, kept apart from the DRAWER so the auto-open trigger in
- * `sidebar/use-host-feeds.ts` reads the same feed the page renders.
+ * `shell/use-host-feeds.ts` reads the same feed the page renders.
  *
  * Structural detection only (the plugin never imports the host package): a
  * deployment without the service sees `undefined` and renders no jobs surface.
  */
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { SidebarSessionList } from '../../shared/context-types.ts'
 import type {
   Context,
@@ -49,28 +49,132 @@ export function useJobsSnapshot(jobs: SidebarClientJobsService | undefined): Sid
   return useSyncExternalStore(subscribe, read)
 }
 
+const BATCH_LIMIT = 4096
+const LEGACY_LIMIT = 4
+const MEMBERSHIP_DELAY_MS = 80
+
+/** Zen's prefix is the only part of a session id that identifies the Host. */
+function hostPrefix(id: string): string | undefined {
+  return /^zr~[^~]+~/.exec(id)?.[0]
+}
+
 /**
- * Watch (and release) one roster per session, while the page is on screen. The
- * host shares a single stream between watchers of one session, so this is
- * cheap; the key is the joined id list so a re-render with the same tree does
- * not re-subscribe.
- * @param jobs - the client jobs service.
- * @param sessionIds - the tree's sessions (the root included).
- * @param active - whether the page is visible at all.
+ * Keep the routing root first. A legacy Core watches at most four sessions,
+ * including the active session that may already have an auto-open watcher.
+ * Make every other member reachable even when an entire page has no jobs.
  */
+export function jobPages(
+  ids: ReadonlySet<string>, root: string | undefined, current: string, batch: boolean,
+): string[][] {
+  if (!root || !ids.has(root)) return []
+  const host = hostPrefix(root)
+  const limit = batch ? BATCH_LIMIT : LEGACY_LIMIT
+  const members = [...ids].filter(id => id !== '' && hostPrefix(id) === host).sort()
+  const first = !batch && members.length > limit && members.includes(current) ? current : root
+  const others = members.filter(id => id !== first)
+  if (members.length <= limit) return [[first, ...others]]
+  const pages: string[][] = []
+  for (let start = 0; start < others.length; start += limit - 1) {
+    pages.push([first, ...others.slice(start, start + limit - 1)])
+  }
+  return pages
+}
+
+/**
+ * Coalesce bursts of new descendants, without postponing a switch indefinitely.
+ * The rendered rows always use the current membership. Only the subscription
+ * lags, and never across a tree switch, page change, retry or hide.
+ */
+function useMembershipKey(scope: string, key: string): string {
+  const [applied, setApplied] = useState({ scope, key })
+  const latest = useRef(key)
+  useEffect(() => { latest.current = key }, [key])
+  const changed = applied.scope === scope && applied.key !== key
+  useEffect(() => {
+    if (applied.scope !== scope) {
+      setApplied({ scope, key: latest.current })
+    } else if (changed) {
+      const timer = window.setTimeout(() => {
+        setApplied({ scope, key: latest.current })
+      }, MEMBERSHIP_DELAY_MS)
+      return () => { window.clearTimeout(timer) }
+    }
+  }, [applied.scope, scope, changed])
+  return changed ? applied.key : key
+}
+
+/** Subscribe to the visible roster. Only a missing API enables single watches. */
 export function useJobWatchers(
   jobs: SidebarClientJobsService | undefined,
-  sessionIds: readonly string[],
+  snapshot: SidebarJobsSnapshot,
+  treeIds: ReadonlySet<string>,
+  root: string | undefined,
+  current: string,
   active: boolean,
-): void {
-  const key = sessionIds.join(',')
+) {
+  // Releasing an unsupported batch clears its state. Remember the result only
+  // for this visible tree, and negotiate again on the next visit.
+  const [legacy, setLegacy] = useState<{ jobs: SidebarClientJobsService; root: string }>()
+  const batch = typeof jobs?.watchRowsMany === 'function'
+    && !(legacy?.jobs === jobs && legacy.root === root)
+  const pages = useMemo(() => jobs === undefined ? [] : jobPages(treeIds, root, current, batch),
+    [jobs, treeIds, root, current, batch])
+  const first = pages[0]?.[0]
+  const [selection, select] = useState({ first, index: 0 })
+  const page = selection.first === first ? Math.min(selection.index, Math.max(0, pages.length - 1)) : 0
+  const [attempt, setAttempt] = useState(0)
+  // Session ids can contain commas. Canonical order and a lossless key keep
+  // summary-only changes from reopening the same batch.
+  const ids = useMemo(() => new Set(pages[page]), [pages, page])
+  const requested = useMemo(() => JSON.stringify(pages[page] ?? []), [pages, page])
+  const enabled = active && jobs !== undefined && ids.size > 0
+  const scope = JSON.stringify([root, first, page, attempt, enabled, batch])
+  const key = useMembershipKey(scope, requested)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (jobs === undefined || !active || key === '') return
-    const releases = key.split(',').map(sessionId => jobs.watchRows(sessionId))
+    if (!enabled || jobs === undefined || !root || (legacy && (legacy.jobs !== jobs || legacy.root !== root))) {
+      setLegacy(undefined)
+    } else if (batch && snapshot.rowStates?.[root] === 'unsupported') {
+      setLegacy({ jobs, root })
+    }
+  }, [enabled, jobs, root, legacy, batch, snapshot.rowStates])
+  useEffect(() => {
+    setFailed(false)
+    if (jobs === undefined || !enabled) return
+    const members = JSON.parse(key) as string[]
+    const releases: Array<() => void> = []
+    try {
+      if (batch) return jobs.watchRowsMany!(members)
+      if (members.length > LEGACY_LIMIT) throw new Error('Job page exceeds the single-watch limit')
+      for (const id of members) releases.push(jobs.watchRows(id))
+    } catch {
+      for (const release of releases) release()
+      setFailed(true)
+      return
+    }
     return () => {
       for (const release of releases) release()
     }
-  }, [jobs, key, active])
+  }, [jobs, key, enabled, attempt, batch])
+
+  let status: 'loading' | 'ready' | 'error' | undefined
+  if (enabled && failed) status = 'error'
+  else if (enabled && (batch || snapshot.rowStates !== undefined)) {
+    status = 'ready'
+    for (const id of ids) {
+      const state = snapshot.rowStates?.[id]
+      if (state === 'error') {
+        status = 'error'
+        break
+      }
+      if (state !== 'ready') status = 'loading'
+    }
+  }
+  return {
+    ids, status, page, pages,
+    selectPage: (index: number) => { select({ first, index }) },
+    retry: () => { setAttempt(value => value + 1) },
+  }
 }
 
 /**
@@ -93,14 +197,13 @@ export function useJobObservation(
 /**
  * One job's rows as the drawer renders them, deduped across the tree.
  *
- * An UNOWNED job is visible to every watched session, so the union of rosters
- * repeats it: rows are keyed by job id and attributed to the watched session
- * whose roster carried them (which is also the session the observation and the
- * kill go through). Jobs owned by a session outside the tree are dropped.
+ * Locally an unowned job can occur in every roster. Keep only the first copy,
+ * and use its watched session for observation and cancellation. Remote jobs
+ * must carry an owner. Owned jobs are always addressed by that owner's id.
  *
  * @param snapshot - the client service snapshot.
  * @param byId - the session mirror (owner labels).
- * @param treeIds - the tree's session ids (root included).
+ * @param treeIds - the current page of the tree's session ids.
  */
 export function collectRows(
   snapshot: SidebarJobsSnapshot,
@@ -109,13 +212,16 @@ export function collectRows(
 ): TreeJob[] {
   const rows: TreeJob[] = []
   const seen = new Set<string>()
-  for (const [watched, jobs] of Object.entries(snapshot.rows)) {
+  for (const watched of treeIds) {
+    if (snapshot.rowStates !== undefined && snapshot.rowStates[watched] !== 'ready') continue
+    const jobs = snapshot.rows[watched]
+    if (!Array.isArray(jobs)) continue
     for (const job of jobs) {
       if (seen.has(job.id)) continue
-      if (job.owner !== undefined && !treeIds.has(job.owner)) continue
+      if (job.owner === undefined ? hostPrefix(watched) !== undefined : !treeIds.has(job.owner)) continue
       seen.add(job.id)
       rows.push({
-        ownerSessionId: watched,
+        ownerSessionId: job.owner ?? watched,
         ownerTitle: byId[job.owner ?? watched]?.displayTitle ?? job.owner ?? watched,
         job,
       })

@@ -343,9 +343,9 @@ export function useHostFeeds(feeds: {
    * for seconds while the settings route answers (#923). The event is dropped,
    * not replayed.
    *
-   * The roster is PUSHED by the host's own client jobs service: one
-   * reference-counted `watchRows` stream for the current session replaces the
-   * 3s `jobs.list` poll this used to run. A fresh page load never triggers —
+   * Core folds this current-session watch into the Tasks tree stream whenever
+   * it is open, resuming the single watcher on close. Disable even the local
+   * snapshot subscription when auto-open is off. A fresh page load never triggers —
    * the FIRST frame only arms the baseline — and a deployment without the
    * jobs service leaves the baseline unarmed, so the first roster that does
    * arrive is never mistaken for new work.
@@ -354,7 +354,11 @@ export function useHostFeeds(feeds: {
    * first frame of a session that already had running jobs must not surface
    * them as new work.
    */
-  const jobsService = clientJobs(ctx)
+  const availableJobs = clientJobs(ctx)
+  const jobsService = availableJobs !== undefined && sessionId !== undefined
+    && store.isPrefsReady() && store.getPrefs().autoOpenJobs
+    && ctx.get('betterSidebar')?.isTabEnabled('subagent') !== false
+    ? availableJobs : undefined
   const jobsSnapshot = useJobsSnapshot(jobsService)
   const jobBaselineRef = useRef<readonly SidebarJobView[] | undefined>(undefined)
   const jobWatchStartRef = useRef<number | undefined>(undefined)
@@ -372,6 +376,13 @@ export function useHostFeeds(feeds: {
   }, [jobsService, sessionId])
   useEffect(() => {
     if (jobsService === undefined || sessionId === undefined) return
+    // A handover from a single to a batch watch may clear rows while loading.
+    // Preserve the baseline so an unchanged job does not reopen the page.
+    if ((jobsSnapshot.rowStates !== undefined || typeof jobsService.watchRowsMany === 'function')
+      && jobsSnapshot.rowStates?.[sessionId] !== 'ready') {
+      jobBaselineRef.current ??= []
+      return
+    }
     const rows = jobsSnapshot.rows[sessionId] ?? []
     const prev = jobBaselineRef.current
     jobBaselineRef.current = rows

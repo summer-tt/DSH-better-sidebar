@@ -1,11 +1,8 @@
 /**
  * Pure derivations for the Subagent page's background-job section. Kept
- * framework-free so the node test environment can unit-test them: the job
- * rows are collected from the per-session lists the client reads through the
- * plugin's `jobs.list` route (DSH 0.1.7 dropped the harness `session/jobs`
- * push mirror that used to feed `jobsBySession`, and the registry's access
- * fence admits a job only to its OWNER session — so the caller fans one read
- * out per tree session). Nothing here issues requests, and the row ordering /
+ * framework-free so the node test environment can unit-test them. The host
+ * jobs service publishes rows by session even for a single tree subscription.
+ * Nothing here issues requests, and the row ordering /
  * status mapping mirror the official ui-jobs header list.
  */
 import type { SidebarJobStatus, SidebarJobView } from '../../shared/context-types.ts';

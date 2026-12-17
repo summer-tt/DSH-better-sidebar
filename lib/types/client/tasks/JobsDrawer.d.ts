@@ -24,6 +24,13 @@ import type { ContextDiagnosticTarget } from '../shell/context-diagnostics.ts';
 import { type TreeJob } from './subagent-jobs.ts';
 /** The agent count at which the drawer starts collapsed. */
 export declare const JOBS_DRAWER_COLLAPSE_AT = 8;
+/**
+ * Whether the PAGE is hidden (a background browser tab). The drawer's clock
+ * must not tick for a document nobody is looking at, and it must show the
+ * truth the moment the page comes back — hence a subscription rather than a
+ * one-shot read.
+ */
+export declare function usePageHidden(): boolean;
 export interface JobsDrawerProps {
     rows: readonly TreeJob[];
     /** The host client jobs service; absent → no kill control is offered. */

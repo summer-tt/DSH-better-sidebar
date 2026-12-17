@@ -12,15 +12,20 @@ export declare function clientJobs(ctx: Context): SidebarClientJobsService | und
  */
 export declare function useJobsSnapshot(jobs: SidebarClientJobsService | undefined): SidebarJobsSnapshot;
 /**
- * Watch (and release) one roster per session, while the page is on screen. The
- * host shares a single stream between watchers of one session, so this is
- * cheap; the key is the joined id list so a re-render with the same tree does
- * not re-subscribe.
- * @param jobs - the client jobs service.
- * @param sessionIds - the tree's sessions (the root included).
- * @param active - whether the page is visible at all.
+ * Keep the routing root first. A legacy Core watches at most four sessions,
+ * including the active session that may already have an auto-open watcher.
+ * Make every other member reachable even when an entire page has no jobs.
  */
-export declare function useJobWatchers(jobs: SidebarClientJobsService | undefined, sessionIds: readonly string[], active: boolean): void;
+export declare function jobPages(ids: ReadonlySet<string>, root: string | undefined, current: string, batch: boolean): string[][];
+/** Subscribe to the visible roster. Only a missing API enables single watches. */
+export declare function useJobWatchers(jobs: SidebarClientJobsService | undefined, snapshot: SidebarJobsSnapshot, treeIds: ReadonlySet<string>, root: string | undefined, current: string, active: boolean): {
+    ids: Set<string>;
+    status: "error" | "ready" | "loading" | undefined;
+    page: number;
+    pages: string[][];
+    selectPage: (index: number) => void;
+    retry: () => void;
+};
 /**
  * Observe ONE job's output while its panel is open; the release runs on close.
  * @param jobs - the client jobs service.
@@ -31,13 +36,12 @@ export declare function useJobObservation(jobs: SidebarClientJobsService | undef
 /**
  * One job's rows as the drawer renders them, deduped across the tree.
  *
- * An UNOWNED job is visible to every watched session, so the union of rosters
- * repeats it: rows are keyed by job id and attributed to the watched session
- * whose roster carried them (which is also the session the observation and the
- * kill go through). Jobs owned by a session outside the tree are dropped.
+ * Locally an unowned job can occur in every roster. Keep only the first copy,
+ * and use its watched session for observation and cancellation. Remote jobs
+ * must carry an owner. Owned jobs are always addressed by that owner's id.
  *
  * @param snapshot - the client service snapshot.
  * @param byId - the session mirror (owner labels).
- * @param treeIds - the tree's session ids (root included).
+ * @param treeIds - the current page of the tree's session ids.
  */
 export declare function collectRows(snapshot: SidebarJobsSnapshot, byId: SidebarSessionList['byId'], treeIds: ReadonlySet<string>): TreeJob[];

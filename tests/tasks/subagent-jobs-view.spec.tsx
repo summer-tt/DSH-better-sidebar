@@ -15,6 +15,7 @@ import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
 import { renderRoot } from '../test-utils.ts'
 import { SubagentView } from '../../src/client/tasks/SubagentView.tsx'
+import { jobPages } from '../../src/client/tasks/jobs-client.ts'
 import { ContextDiagnosticsHost } from '../../src/client/shell/ContextDiagnostics.tsx'
 import type {
   ContextDiagnosticTarget,
@@ -85,6 +86,23 @@ function makeJobsService() {
 }
 
 type JobsFake = ReturnType<typeof makeJobsService>
+
+function enableBatch() {
+  const release = vi.fn()
+  const watch = vi.fn((_ids: readonly string[]) => release)
+  jobsFake.service.watchRowsMany = watch
+  jobsFake.emit({ rows: {}, rowStates: {} })
+  return { watch, release }
+}
+
+function idleTree(count: number): SidebarSessionList {
+  const byId: SidebarSessionList['byId'] = { root: { id: 'root', displayTitle: 'Root' } }
+  for (let index = 1; index <= count; index++) {
+    const id = `worker-${index}`
+    byId[id] = { id, origin: 'subagent', parentId: index === 1 ? 'root' : 'worker-1', displayTitle: id, running: false }
+  }
+  return { byId }
+}
 
 /** A subscribable sessions-list snapshot (mirror of the runtime list feed). */
 function makeStore(initial: SidebarSessionList) {
@@ -340,6 +358,174 @@ describe('SubagentView topology (projectionsBySession)', () => {
   })
 })
 
+describe('SubagentView tree subscription', () => {
+  it.each([0, 74, 500, 1000])('uses one batch for the root and %i idle descendants', async count => {
+    const { watch, release } = enableBatch()
+    const tree = idleTree(count)
+    const store = makeStore(tree)
+    const { unmount } = await renderPage(store)
+    expect(watch).toHaveBeenCalledTimes(1)
+    const ids = watch.mock.calls[0]![0]
+    expect(ids[0]).toBe('root')
+    expect(new Set(ids)).toEqual(new Set(Object.keys(tree.byId)))
+    expect(ids).toHaveLength(count + 1)
+    expect(jobsFake.watches).toEqual([])
+    // A new summary order and an activity transition cannot restart a stream.
+    const byId = Object.fromEntries(Object.entries(tree.byId).reverse())
+    byId.root = { ...byId.root!, running: true }
+    await act(async () => { store.set({ byId }) })
+    expect(release).not.toHaveBeenCalled()
+    unmount()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens nothing before hydration and coalesces tree changes, including opaque ids', async () => {
+    vi.useFakeTimers()
+    const { watch, release } = enableBatch()
+    const store = makeStore({ byId: {} })
+    const { container, unmount } = await renderPage(store)
+    expect(watch).not.toHaveBeenCalled()
+    const single = idleTree(0)
+    await act(async () => { store.set(single) })
+    expect(watch).toHaveBeenCalledExactlyOnceWith(['root'])
+    const tree = idleTree(2)
+    await act(async () => { store.set(tree) })
+    const child = { ...tree.byId['worker-1']!, id: 'id,~opaque' }
+    await act(async () => { store.set({ byId: { ...single.byId, [child.id]: child } }) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    expect(watch.mock.calls).toEqual([[['root']], [['root', child.id]]])
+    expect(release).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      jobsFake.emit({
+        rowStates: { root: 'ready', [child.id]: 'ready', foreign: 'ready' },
+        rows: {
+          [child.id]: [{ id: 'j', owner: child.id, kind: 'bash', status: 'stopping', startedAt: 10, label: 'idle task' }],
+          foreign: [{ id: 's', kind: 'bash', status: 'running', startedAt: 10, label: 'foreign task' }],
+        },
+      })
+    })
+    expect(container.textContent).toContain('idle task')
+    expect(container.textContent).not.toContain('foreign task')
+    await act(async () => { store.set(single) })
+    expect(container.textContent).not.toContain('idle task')
+    unmount()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(release).toHaveBeenCalledTimes(2)
+    expect(watch).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports loading, failed and empty separately, never fanning out on a retry', async () => {
+    const { watch, release } = enableBatch()
+    const { container, unmount } = await renderPage(makeStore(baseSnapshot()))
+    expect(container.textContent).toContain('后台任务 · 加载中')
+    expect(container.textContent).not.toContain('0 个后台任务')
+    await act(async () => { jobsFake.emit({ rowStates: { root: 'ready', child: 'error' } }) })
+    expect(container.textContent).toContain('后台任务 · 加载失败')
+    await act(async () => { container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click() })
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(watch).toHaveBeenCalledTimes(2)
+    expect(jobsFake.watches).toEqual([])
+    await act(async () => { jobsFake.emit({ rowStates: { root: 'ready', child: 'ready' } }) })
+    expect(container.textContent).toContain('0 个后台任务')
+    expect(container.textContent).not.toContain('加载失败')
+    unmount()
+  })
+
+  it('cancels the output and batch on hide, and ignores a stale roster after switching trees', async () => {
+    const { watch, release } = enableBatch()
+    const tree = idleTree(1)
+    tree.byId.other = { id: 'other', displayTitle: 'Other' }
+    const ctx = makeCtx(makeStore(tree), undefined, jobsFake)
+    const render = (sessionId: string, active: boolean) => createElement(SubagentView, { ctx, sessionId, active })
+    const { container, rerender, unmount } = renderRoot(render('root', true))
+    const owner = 'worker-1'
+    const job = { id: 'j', owner, kind: 'bash', label: 'idle work', status: 'running' as const, startedAt: 100 }
+    await act(async () => { jobsFake.emit({ rows: { [owner]: [job] }, rowStates: { root: 'ready', [owner]: 'ready' } }) })
+    expect(jobsFake.observations).toEqual([])
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label*="idle work"]')!.click() })
+    expect(jobsFake.observations).toEqual([{ sessionId: owner, jobId: 'j' }])
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="终止"]')!.click() })
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="再次点击确认终止"]')!.click() })
+    expect(jobsFake.kills).toEqual([{ sessionId: owner, jobId: 'j' }])
+    rerender(render('root', false))
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(jobsFake.released).toEqual(['j'])
+    rerender(render('root', true))
+    rerender(render('other', true))
+    expect(release).toHaveBeenCalledTimes(2)
+    expect(watch).toHaveBeenLastCalledWith(['other'])
+    expect(container.textContent).not.toContain('idle work')
+    expect(jobsFake.observations).toHaveLength(1)
+    unmount()
+    expect(release).toHaveBeenCalledTimes(3)
+  })
+
+  it('drops unowned remote jobs and releases its list while the document is hidden', async () => {
+    const { watch, release } = enableBatch()
+    const id = 'zr~abcd0001~root'
+    const store = makeStore({ byId: { [id]: { id, displayTitle: 'Remote' } } })
+    const ctx = makeCtx(store, undefined, jobsFake)
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const { container, unmount } = renderRoot(createElement(SubagentView, { sessionId: id, ctx, active: true }))
+    try {
+      const row = { id: 'job', label: 'remote job', kind: 'bash', status: 'running' as const, startedAt: 1 }
+      await act(async () => {
+        jobsFake.emit({ rows: { [id]: [row] }, rowStates: { [id]: 'ready' } })
+      })
+      expect(container.textContent).not.toContain(row.label)
+      await act(async () => { jobsFake.emit({ rows: { [id]: [{ ...row, owner: id }] } }) })
+      expect(container.textContent).toContain(row.label)
+      hidden.mockReturnValue(true)
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(release).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(false)
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(watch).toHaveBeenCalledTimes(2)
+    } finally {
+      unmount()
+      hidden.mockRestore()
+    }
+  })
+
+  it.each(['no local method', 'unsupported peer'])('pages through every session with four watches for %s', async reason => {
+    const batch = reason === 'unsupported peer' ? enableBatch() : undefined
+    jobsFake.emit({ rows: {} })
+    const { container, unmount } = await renderPage(makeStore(idleTree(6)))
+    if (batch) {
+      expect(jobsFake.watches).toEqual([])
+      await act(async () => { jobsFake.emit({ rowStates: { root: 'unsupported' } }) })
+      expect(batch.release).toHaveBeenCalledTimes(1)
+      await act(async () => { jobsFake.emit({ rowStates: {} }) })
+      expect(batch.watch).toHaveBeenCalledTimes(1)
+    }
+    const first = ['root', 'worker-1', 'worker-2', 'worker-3']
+    expect(jobsFake.watches).toEqual(first)
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="后台任务"][aria-haspopup="menu"]')!
+    expect(trigger.textContent).toContain('1–3 / 6')
+    await act(async () => { trigger.click() })
+    const next = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find(button => button.textContent?.includes('worker-6'))!
+    await act(async () => { next.click() })
+    expect(jobsFake.releases).toEqual(first)
+    expect(jobsFake.watches.slice(4)).toEqual(['root', 'worker-4', 'worker-5', 'worker-6'])
+    expect(trigger.textContent).toContain('4–6 / 6')
+    unmount()
+    expect(jobsFake.releases).toEqual(jobsFake.watches)
+  })
+
+  it('isolates host ids, pins the current legacy session and bounds oversized batches', () => {
+    const root = 'zr~abcdef12~root'
+    const ids = Array.from({ length: 4097 }, (_, index) => `zr~abcdef12~${index}`)
+    const members = new Set([root, ...ids, 'local', 'zr~ffff0000~other'])
+    const batches = jobPages(members, root, ids[4]!, true)
+    expect(batches.map(page => page.length)).toEqual([4096, 3])
+    expect(batches.every(page => page[0] === root)).toBe(true)
+    const legacy = jobPages(members, root, ids[4]!, false)
+    expect(legacy.every(page => page.length <= 4 && page[0] === ids[4])).toBe(true)
+    expect(new Set(legacy.flat())).toEqual(new Set([root, ...ids]))
+  })
+})
+
 describe('SubagentView background jobs', () => {
   it('renders the tree jobs with status, durations, and owner labels', async () => {
     const store = makeStore(baseSnapshot())
@@ -578,6 +764,15 @@ describe('SubagentView background jobs', () => {
     expect(confirm).not.toBeNull()
     await act(async () => { (confirm as HTMLButtonElement).click() })
     expect(jobsFake.kills).toEqual([{ sessionId: 'root', jobId: 'bash-1' }])
+    unmount()
+  })
+
+  it('reports a denied kill when Core resolves with a failed RemoteResult', async () => {
+    jobsFake.service.kill = async () => ({ ok: false })
+    const { container, unmount } = await renderPage(makeStore(baseSnapshot()))
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="终止"]')!.click() })
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="再次点击确认终止"]')!.click() })
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('终止失败')
     unmount()
   })
 

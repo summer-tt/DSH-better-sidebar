@@ -280,8 +280,10 @@ export interface SidebarObservedJob {
 }
 /** The host client jobs service's snapshot (roster by session + observations). */
 export interface SidebarJobsSnapshot {
-    /** Whole-set roster per WATCHED session: empty arrays are how a session ends. */
+    /** Whole-set roster per watched session. Empty rosters may have no key. */
     rows: Record<string, SidebarJobView[]>;
+    /** Batch-capable Core distinguishes empty, pending and failed reads. */
+    rowStates?: Record<string, 'loading' | 'ready' | 'error' | 'unsupported'>;
     /** Retained output per observed job id. */
     observed: Record<string, SidebarObservedJob | undefined>;
 }
@@ -302,13 +304,17 @@ export interface SidebarClientJobsService {
     };
     /** Watch one session's roster; returns the release function (ref-counted). */
     watchRows(sessionId: string): () => void;
+    /** One host, multiple rosters. Core shares the rows with ordinary watchers. */
+    watchRowsMany?(sessionIds: readonly string[]): () => void;
     /**
      * Observe one job's output; returns the release function. `sessionId` may be
      * undefined for a job whose owner the roster has not resolved yet.
      */
     observe(sessionId: string | undefined, jobId: string): () => void;
-    /** Request cancellation of one job (owned by `sessionId`). */
-    kill(sessionId: string, jobId: string): Promise<void>;
+    /** Core reports a rejected cancellation as a failed RemoteResult. */
+    kill(sessionId: string, jobId: string): Promise<void | {
+        readonly ok: boolean;
+    }>;
 }
 /** The host agent registry face (structural mirror of the runtime `ctx.agents`). */
 export interface SidebarAgentsService {

@@ -71,7 +71,8 @@ dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc
     <td width="54%" valign="top">
       <ul>
         <li><b>🧩 Multi-level Tasks Topology</b>: live <b>Workflow Graph</b> & <b>Tree</b> views for nested subagents, real-time running indicators, auto-fold rules, and an <b>Agent Team</b> board.</li>
-        <li><b>Background Jobs</b>: live stdout/stderr output windows, exit codes, and kill confirmation.</li>
+        <li><b>Background Jobs</b> shows jobs from the main session and all its descendants on the same Host, including idle agents with active jobs. Select a job to see live output and its exit code. Stopping a job requires confirmation.</li>
+        <li>One list stream covers up to 4,096 sessions. For larger trees, use the range menu beside Background Jobs. If Core or a remote Host lacks batch support, the same menu shows up to four sessions per page, always including the current session.</li>
         <li><b>Optional <code>dsh-context</code> jumps</b>: one-click diagnostics from agent cards, job windows, and the session header when installed.</li>
       </ul>
     </td>

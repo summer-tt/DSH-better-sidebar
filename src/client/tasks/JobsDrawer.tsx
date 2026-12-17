@@ -53,7 +53,7 @@ const ELAPSED_TICK_MS = 1_000
  * truth the moment the page comes back — hence a subscription rather than a
  * one-shot read.
  */
-function usePageHidden(): boolean {
+export function usePageHidden(): boolean {
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden === true)
   useEffect(() => {
     if (typeof document === 'undefined') return undefined
@@ -143,8 +143,7 @@ export function JobsDrawer(props: JobsDrawerProps): ReactNode {
   const [killingId, setKillingId] = useState<string | undefined>(undefined)
   const [killErrorId, setKillErrorId] = useState<string | undefined>(undefined)
   /** The page's own visibility: the elapsed clocks below are gated on it. */
-  const pageHidden = usePageHidden()
-  const ticking = visible && !pageHidden
+  const ticking = visible
 
   const liveCount = useMemo(
     () => rows.reduce((count, row) => count + (isJobLive(row.job) ? 1 : 0), 0),
@@ -167,7 +166,8 @@ export function JobsDrawer(props: JobsDrawerProps): ReactNode {
     setKillingId(row.job.id)
     setKillErrorId(undefined)
     try {
-      await jobs.kill(row.ownerSessionId, row.job.id)
+      const result = await jobs.kill(row.ownerSessionId, row.job.id)
+      if (result?.ok === false) setKillErrorId(row.job.id)
     } catch {
       setKillErrorId(row.job.id)
     } finally {
@@ -344,7 +344,8 @@ export function JobOutputWindow(props: {
     setKilling(true)
     setKillFailed(false)
     try {
-      await jobs.kill(ownerSessionId, job.id)
+      const result = await jobs.kill(ownerSessionId, job.id)
+      if (result?.ok === false) setKillFailed(true)
       setArmed(false)
     } catch {
       setKillFailed(true)

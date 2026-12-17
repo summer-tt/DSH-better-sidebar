@@ -353,7 +353,7 @@ describe('Tasks page interactions', () => {
     // 9 agents ≥ 8: the count and disclosure carry the collapsed state.
     expect(container.textContent).not.toContain('sleep 300')
     expect(container.textContent).not.toContain('已自动折叠')
-    const bar = container.querySelector('button[aria-expanded]') as HTMLButtonElement
+    const bar = container.querySelector('section[aria-label="后台任务"] button[aria-expanded]') as HTMLButtonElement
     expect(bar.getAttribute('aria-expanded')).toBe('false')
     await act(async () => { bar.click() })
     expect(container.textContent).toContain('sleep 300')
@@ -394,7 +394,7 @@ describe('Tasks page interactions', () => {
       sessionId: 'root', active: true, ctx: makeCtx(makeStore(snapshotWithChildren(8))), store: sidebar,
     }))
     await flushJobs()
-    const bar = container.querySelector('button[aria-expanded]') as HTMLButtonElement
+    const bar = container.querySelector('section[aria-label="后台任务"] button[aria-expanded]') as HTMLButtonElement
     expect(bar.getAttribute('aria-expanded')).toBe('false')
     await act(async () => { sidebar.setPrefs({ ...sidebar.getPrefs(), jobsAutoCollapse: false }) })
     expect(bar.getAttribute('aria-expanded')).toBe('true')

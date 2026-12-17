@@ -11,6 +11,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { attachLocale } from '../../src/client/locales/index.ts'
 import {
   OFFICIAL_SIDECHAT_PLUGIN_ID,
   bindOfficialSidechatFork,
@@ -41,7 +42,7 @@ function sessionList(...ids: string[]) {
 function contextWith(opts: {
   official?: string | undefined
   engine?: string
-  fork?: (request: { sessionId: string }) => Promise<unknown>
+  fork?: (request: { sessionId: string; titlePrefix?: string }) => Promise<unknown>
   remoteAvailable?: boolean
   list?: ReturnType<typeof sessionList>
   binding?: unknown
@@ -90,8 +91,7 @@ function contextWith(opts: {
     bindOfficialSidechatFork(undefined)
   } else {
     const fork = opts.fork ?? (async () => ({ ok: true, value: { sessionId: 'child-1' } }))
-    bindOfficialSidechatFork((sessionId) => {
-      const request = { sessionId }
+    bindOfficialSidechatFork(request => {
       calls.fork.push(request)
       return fork(request) as Promise<never>
     })
@@ -100,6 +100,7 @@ function contextWith(opts: {
 }
 
 afterEach(() => {
+  attachLocale(undefined)
   bindOfficialSidechatFork(undefined)
   vi.useRealTimers()
 })
@@ -132,6 +133,32 @@ describe('side-conversation source', () => {
 })
 
 describe('official fork flow', () => {
+  it('reads the official title at each fork, including after a UI language switch', async () => {
+    const h = contextWith({})
+    let active = 'zh'
+    attachLocale({
+      getSnapshot: () => ({ active }),
+      bind: ns => key => ns === 'sidechat' && key === 'title' ? (active === 'zh' ? '侧边对话' : 'Side conversation') : key,
+    })
+    await openOfficialSidechat(h.ctx, 'main-1')
+    active = 'en'
+    await forkOfficialSidechat(h.ctx, 'main-1')
+    expect(h.calls.fork).toEqual([
+      { sessionId: 'main-1', titlePrefix: '侧边对话' },
+      { sessionId: 'main-1', titlePrefix: 'Side conversation' },
+    ])
+  })
+
+  it('uses the local Chinese title or the Host default when the official dictionary is missing', async () => {
+    const h = contextWith({})
+    let active = 'zh-CN'
+    attachLocale({ getSnapshot: () => ({ active }), bind: () => key => key })
+    await forkOfficialSidechat(h.ctx, 'main-1')
+    active = 'en-US'
+    await forkOfficialSidechat(h.ctx, 'main-1')
+    expect(h.calls.fork).toStrictEqual([{ sessionId: 'main-1', titlePrefix: '侧边对话' }, { sessionId: 'main-1' }])
+  })
+
   it('forks with the official semantics and opens the child address beside the mounted conversation', async () => {
     vi.useFakeTimers()
     const h = contextWith({ official: OFFICIAL_SIDECHAT_PLUGIN_ID, scope: {} })

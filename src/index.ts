@@ -135,14 +135,14 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
   // through the session controller — the same two steps the official client
   // takes when a user sends the first message in a side tab. The fork records
   // the child on its source, so the hub and the Session panel list it.
-  const deliverClueOperation = createClueSessionDelivery(ctx, async payload => {
+  const deliverClueOperation = createClueSessionDelivery(ctx, async ({ question, ...forkRequest }) => {
     const sidechat = ctx.get('sidechat') as {
-      fork?(request: { sessionId: string }): Promise<{ sessionId: string }>
+      fork?(request: { sessionId: string; titlePrefix?: string }): Promise<{ sessionId: string }>
     } | undefined
     if (sidechat?.fork === undefined) {
       throw new ClueError('unsupported', 'the official side conversation plugin is unavailable')
     }
-    const { sessionId: childId } = await sidechat.fork({ sessionId: payload.sessionId })
+    const { sessionId: childId } = await sidechat.fork(forkRequest)
     const controller = ctx.get('sessionController') as {
       prompt?(request: {
         requestId: string
@@ -158,7 +158,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
       requestId: crypto.randomUUID(),
       sessionId: childId,
       mode: 'queue',
-      content: [{ type: 'text', text: payload.question }],
+      content: [{ type: 'text', text: question }],
     }, new AbortController().signal)
     if (receipt.accepted !== true) throw new ClueError('failed', 'the side conversation did not accept the operation')
     return { childId }
@@ -167,13 +167,7 @@ export function apply(ctx: Context, config?: SidebarConfig): void {
     clues: clueStack.clues,
     runtime: clueStack.runtime,
     deliver: async operation => {
-      const receipt = await deliverClueOperation({
-        sessionId: operation.sessionId,
-        target: operation.target,
-        requestId: operation.requestId,
-        prompt: operation.prompt,
-        signal: operation.signal,
-      })
+      const receipt = await deliverClueOperation(operation)
       return { deliveryId: receipt.sessionId }
     },
   })

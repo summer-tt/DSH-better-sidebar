@@ -36,12 +36,12 @@ import { awaitBootDecision, type BootDecision } from './shell/prefs.ts'
 import { SideCardSection } from './shell/SideCardSection.tsx'
 import { api, call } from './shell/api.ts'
 import { insertReferenceOrText } from './sidechat/conversation-draft.ts'
-import { bindOfficialSidechatFork, registerOfficialSidechatCover, startSideConversation } from './sidechat/SidechatOfficial.tsx'
+import { bindOfficialSidechatFork, registerOfficialSidechatCover, startSideConversation, type OfficialSidechatFork } from './sidechat/SidechatOfficial.tsx'
 import { registerSidechatComposerMenu } from './sidechat/SidechatHeader.tsx'
 import { registerOfficialTimelineCover } from './timeline/OfficialCover.tsx'
 import { selectionSettingsOf } from '../shared/selection-settings.ts'
 import { serializeClueToken } from '../clues/context/tokens.ts'
-import { setClueSelectionActionContext, setClueSelectionActionStarter, setSelectionMenuSettings } from './clues/SelectionActions.tsx'
+import { clueActionPayload, setClueSelectionActionContext, setClueSelectionActionStarter, setSelectionMenuSettings } from './clues/SelectionActions.tsx'
 import { createClueActionRefreshWatcher, type ClueActionDraftStatus, type ClueActionRefreshResult } from './clues/action-refresh.ts'
 import { invalidateClueAgentSave, type ClueClientResourceInput } from './clues/api.ts'
 import { LOCALE_NS, attachLocale, attachLocaleDicts, t, zh, en } from './locales/index.ts'
@@ -288,12 +288,10 @@ export function apply(ctx: Context): void {
         // without the nested-property inject gate, and the service event keeps
         // the binding in step with a load/unload.
         const read = scoped.get as unknown as (key: string) => unknown
-        const namespace = read.call(scoped, 'remote.sidechat') as {
-          fork(request: { sessionId: string }): Promise<never>
-        } | undefined
+        const namespace = read.call(scoped, 'remote.sidechat') as { fork: OfficialSidechatFork } | undefined
         bindOfficialSidechatFork(namespace === undefined
           ? undefined
-          : sessionId => namespace.fork({ sessionId }) as never)
+          : request => namespace.fork(request))
       }
       bind()
       const off = scoped.on('internal/service', (name: string) => { if (name === 'remote.sidechat') bind() })
@@ -336,7 +334,7 @@ export function apply(ctx: Context): void {
       return inserted
     } })
     setClueSelectionActionStarter(async request => {
-      const result = await call<ClueActionRefreshResult & { prompt?: string }>('clues.actions.start', { ...request })
+      const result = await call<ClueActionRefreshResult & { prompt?: string }>('clues.actions.start', clueActionPayload(request))
       if (!active) return result
       if (result.prompt !== undefined) {
         const childId = await startSideConversation(ctx, request.sessionId, result.prompt)

@@ -5,6 +5,7 @@ import { ClueError } from './error.ts'
 export interface ClueSessionOperation {
   readonly sessionId: string
   readonly target: 'main' | 'side'
+  readonly titlePrefix?: string
   readonly prompt: string
   readonly requestId: string
   readonly signal?: AbortSignal
@@ -21,8 +22,8 @@ export class ClueWriterHeldError extends ClueError {
   }
 }
 
-/** The side start callback is the already mounted sidechat.start handler. */
-export function createClueSessionDelivery(ctx: Context, startSide: (payload: { sessionId: string; question: string }) => Promise<{ childId: string }>) {
+/** The side start callback forks through the official Host service and prompts the child. */
+export function createClueSessionDelivery(ctx: Context, startSide: (payload: { sessionId: string; titlePrefix?: string; question: string }) => Promise<{ childId: string }>) {
   const deliveries = new Map<string, { prompt: string; pending: boolean; result: Promise<ClueSessionReceipt> }>()
   return async (operation: ClueSessionOperation): Promise<ClueSessionReceipt> => {
     const { sessionId, target, requestId, prompt, signal } = operation
@@ -47,7 +48,8 @@ export function createClueSessionDelivery(ctx: Context, startSide: (payload: { s
       if (signal?.aborted) throw new ClueError('cancelled', 'the operation was cancelled before admission')
       try {
         if (target === 'side') {
-          const receipt = await startSide({ sessionId, question: prompt })
+          const { titlePrefix } = operation
+          const receipt = await startSide({ sessionId, question: prompt, ...(titlePrefix === undefined ? {} : { titlePrefix }) })
           return { sessionId: receipt.childId, accepted: true }
         }
         const controller = ctx.get('sessionController') as SessionPromptFace | undefined

@@ -2,6 +2,10 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
+### 未发布
+
+- 新建侧边对话时，默认标题跟随发起端的界面语言，选中文本后自动执行操作时也一样。已有对话的标题保持不变。
+
 ### v0.35.1+1.3
 
 - 修复远程侧边对话刚创建就提示“无法打开对话”的问题。等待列表同步时切换主会话，侧边对话仍归原会话。同步超时后，在同一起始页重试会继续打开已创建的对话。

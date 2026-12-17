@@ -4,7 +4,8 @@ import '../browser-globals.ts'
 import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { SelectionActionMenu, setClueSelectionActionStarter, setSelectionMenuSettings } from '../../src/client/clues/SelectionActions.tsx'
+import { clueActionPayload, SelectionActionMenu, setClueSelectionActionStarter, setSelectionMenuSettings } from '../../src/client/clues/SelectionActions.tsx'
+import { attachLocale } from '../../src/client/locales/index.ts'
 import { selectionSettingsOf, type SelectionSettings } from '../../src/shared/selection-settings.ts'
 import { renderRoot, setupReactAct, type RenderedRoot } from '../test-utils.ts'
 setupReactAct()
@@ -13,6 +14,7 @@ let root: RenderedRoot | undefined
 const base = { workspaceId: 'w', sessionId: 's', resource: { clueId: 'c' }, selection: 'Original selection', insert: 'Original selection', left: 100, top: 100 }
 afterEach(() => {
   root?.unmount(); root = undefined
+  attachLocale(undefined)
   setClueSelectionActionStarter(undefined)
   setSelectionMenuSettings(selectionSettingsOf({}), () => 'en')
   vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals()
@@ -37,6 +39,13 @@ it('shows only the new main menu, opens rewrite, and returns on Escape before cl
   act(() => { action('expand').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
   expect(actions()).toEqual(['rewrite', 'translate', 'insertMain', 'insertSide'])
   expect(close).not.toHaveBeenCalled()
+})
+it('adds the initiating UI title only when the Host creates a side conversation', () => {
+  attachLocale({ getSnapshot: () => ({ active: 'zh-CN' }) })
+  const request = { workspaceId: 'w', sessionId: 's', resource: { clueId: 'c' }, selection: 'text', action: 'explain', target: 'side', requestId: 'intent' } as const
+  expect(clueActionPayload(request)).toEqual({ ...request, titlePrefix: '侧边对话' })
+  expect(clueActionPayload({ ...request, prepareOnly: true })).not.toHaveProperty('titlePrefix')
+  expect(clueActionPayload({ ...request, target: 'main' })).not.toHaveProperty('titlePrefix')
 })
 it('executes a configured custom rewrite on side only and retries the exact same intent', async () => {
   const start = vi.fn().mockRejectedValueOnce(new Error('Another DSH instance is using this conversation.')).mockResolvedValue({})

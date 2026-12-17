@@ -2635,6 +2635,14 @@ export function chatT(key: string, params?: Record<string, string | number>): st
   return hostT('chat', key, params)
 }
 
+/** Resolve at creation time. Without the official dictionary, let the Host supply its English default. */
+export function sidechatTitlePrefix(): string | undefined {
+  const title = hostT('sidechat', 'title')
+  if (title !== undefined) return title
+  const dict = dictFor(activeLocale())
+  return dict === en ? undefined : dict.sideChat
+}
+
 /**
  * Translate a key in one of the HOST's own locale namespaces. Same contract
  * and same deliberately-untyped seam as {@link chatT} — the plugin reads host

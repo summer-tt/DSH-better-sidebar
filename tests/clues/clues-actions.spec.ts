@@ -60,6 +60,26 @@ function fixture(options: FixtureOptions = {}) {
   }
 }
 
+describe('side conversation titles', () => {
+  it.each(['侧边对话', 'Side conversation', undefined])('passes the optional client title %s only to the initial fork', async titlePrefix => {
+    const fork = vi.fn(async () => ({ childId: 'child' }))
+    const send = createClueSessionDelivery({} as Context, fork)
+    const { start } = fixture({ deliver: async operation => ({ deliveryId: (await send(operation)).sessionId }) })
+    const fields = titlePrefix === undefined ? {} : { titlePrefix }
+    await start({ action: 'explain', ...fields })
+    await start({ action: 'explain', titlePrefix: 'Different locale on retry' })
+    expect(fork).toHaveBeenCalledExactlyOnceWith({ sessionId: 'session', question: expect.any(String), ...fields })
+    if (titlePrefix === undefined) expect(fork.mock.calls[0]).toStrictEqual([{ sessionId: 'session', question: expect.any(String) }])
+  })
+
+  it.each([42, 'x'.repeat(101)])('rejects malformed title metadata before preparing a draft', async titlePrefix => {
+    const { start, prepare, deliver } = fixture()
+    await expect(start({ titlePrefix })).rejects.toMatchObject({ category: 'invalid-request' })
+    expect(prepare).not.toHaveBeenCalled()
+    expect(deliver).not.toHaveBeenCalled()
+  })
+})
+
 describe('local-file selection actions', () => {
   it('edits the original path directly without preparing a draft or a commit helper', async () => {
     const localPath = join(tmpdir(), 'notes.md')

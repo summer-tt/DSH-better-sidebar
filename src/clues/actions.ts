@@ -22,12 +22,15 @@ export interface ClueActionStartInput {
   readonly instruction?: string
   /** User-facing menu label; it distinguishes otherwise identical retry identities. */
   readonly actionLabel?: string
+  /** Initial side conversation title in the initiating client's language. */
+  readonly titlePrefix?: string
   /** Build and return the prompt without admitting it to a conversation. */
   readonly prepareOnly?: boolean
 }
 export interface ClueActionDelivery {
   readonly workspaceId: string
   readonly sessionId: string
+  readonly titlePrefix?: string
   readonly action: ClueSelectionAction
   readonly target: 'main' | 'side'
   readonly requestId: string
@@ -118,7 +121,7 @@ export function createClueActionStartHandler(deps: ClueActionStartDeps): (payloa
   return async (payload, context) => {
     if (context.caller !== 'ui') throw new ClueError('permission-denied', 'only an explicit interactive action can start a clue action')
     const input = record(payload)
-    if (Object.keys(input).some(key => !['workspaceId', 'sessionId', 'resource', 'action', 'selection', 'comment', 'target', 'requestId', 'instruction', 'actionLabel', 'prepareOnly'].includes(key))) throw new ClueError('invalid-request', 'the action payload contains an unsupported field')
+    if (Object.keys(input).some(key => !['workspaceId', 'sessionId', 'resource', 'action', 'selection', 'comment', 'target', 'requestId', 'instruction', 'actionLabel', 'titlePrefix', 'prepareOnly'].includes(key))) throw new ClueError('invalid-request', 'the action payload contains an unsupported field')
     const workspaceId = text(input, 'workspaceId')
     const sessionId = text(input, 'sessionId')
     const selection = text(input, 'selection', 32768)
@@ -129,6 +132,7 @@ export function createClueActionStartHandler(deps: ClueActionStartDeps): (payloa
     if (!CLUE_SELECTION_ACTIONS.includes(action) || (input.comment !== undefined && typeof input.comment !== 'boolean')) throw new ClueError('invalid-request', 'the selected action is invalid')
     const instruction = optionalText(input, 'instruction', 8192)
     const actionLabel = optionalText(input, 'actionLabel', 100)
+    const titlePrefix = optionalText(input, 'titlePrefix', 100)
     if (input.prepareOnly !== undefined && typeof input.prepareOnly !== 'boolean') throw new ClueError('invalid-request', 'invalid action prepareOnly')
     const prepareOnly = input.prepareOnly === true
     if (input.comment === true && action !== 'explain') throw new ClueError('permission-denied', 'comment selections only support insertion or explanation')
@@ -208,7 +212,11 @@ export function createClueActionStartHandler(deps: ClueActionStartDeps): (payloa
         if (context.signal?.aborted) throw new ClueError('cancelled', draft === undefined ? 'the clue action was cancelled' : 'the clue action was cancelled; its prepared draft was preserved')
         if (prepareOnly) return { action, target, prompt, ...(localFile ? { localFile: true as const } : {}), ...(draft === undefined ? {} : { draft }) }
         try {
-          const delivery = await deps.deliver({ workspaceId, sessionId, target, requestId, action, resource, selection, prompt, skillPath, signal: context.signal, ...(scriptPath === undefined ? {} : { scriptPath }), ...(draft === undefined ? {} : { draft }) })
+          const delivery = await deps.deliver({
+            workspaceId, sessionId, target, requestId, action, resource, selection, prompt, skillPath, signal: context.signal,
+            ...(target === 'side' && titlePrefix !== undefined ? { titlePrefix } : {}),
+            ...(scriptPath === undefined ? {} : { scriptPath }), ...(draft === undefined ? {} : { draft }),
+          })
           return { action, target, ...(localFile ? { localFile: true as const } : {}), ...(draft === undefined ? {} : { draft }), ...(delivery?.deliveryId === undefined ? {} : { deliveryId: delivery.deliveryId }) }
         } catch (error) {
           const meta = draft === undefined ? undefined : { draftId: draft.draftId }

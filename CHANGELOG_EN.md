@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### Unreleased
+
+- New side conversations use the initiating client's interface language for their default title, including those started automatically from selected text. Existing titles stay unchanged.
+
 ### v0.35.1+1.3
 
 - Fixed a failure to open newly created remote side conversations. Switching sessions while the list syncs keeps the side conversation with its original parent. After a sync timeout, retrying from the same start tab opens the existing conversation.

@@ -18,6 +18,7 @@
 import type { ReactNode } from 'react'
 import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Context } from '../../shared/context-types.ts'
+import { sidechatTitlePrefix } from '../locales/index.ts'
 import type { SidechatSessionsFace } from './sidechat-list.ts'
 
 /** The official side-conversation plugin's package id (its tab type id too). */
@@ -54,7 +55,7 @@ type RemoteResult<T> =
   | { readonly ok: false; readonly error: { readonly code?: string; readonly details?: { readonly sessionId?: string } } }
 
 /** The `sidechat/fork` Remote method the official plugin mounts (alpha.4+). */
-export type OfficialSidechatFork = (sessionId: string) => Promise<RemoteResult<{ readonly sessionId: string }>>
+export type OfficialSidechatFork = (request: { sessionId: string; titlePrefix?: string }) => Promise<RemoteResult<{ readonly sessionId: string }>>
 
 /**
  * The bound Remote method. Cordis resolves NESTED Remote namespaces only for a
@@ -181,7 +182,8 @@ function seedOfficialDraft(ctx: Context, childId: string, text: string, signal: 
 }
 
 async function createChild(remote: NonNullable<typeof officialRemote>, sessionId: string): Promise<string> {
-  const forked = await remote.fork(sessionId)
+  const titlePrefix = sidechatTitlePrefix()
+  const forked = await remote.fork(titlePrefix === undefined ? { sessionId } : { sessionId, titlePrefix })
   if (forked.ok) return forked.value.sessionId
   // A failed workspace attachment can still leave a published child.
   const { code, details } = forked.error

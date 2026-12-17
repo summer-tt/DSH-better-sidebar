@@ -31,7 +31,7 @@ import {
 import { createPortal } from 'react-dom'
 import { usePointerGrace } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { call } from '../shell/api.ts'
-import { t } from '../locales/index.ts'
+import { sidechatTitlePrefix, t } from '../locales/index.ts'
 import { useSelectionPopup } from '../sidechat/selection-popup.ts'
 import type { PendingReference } from '../sidechat/conversation-draft.ts'
 import { isLikelyImeKey } from '../shell/ime-guard.ts'
@@ -61,7 +61,7 @@ export type ClueSelectionAction = (typeof CLUE_SELECTION_ACTIONS)[number]
 /** One server-owned selection action (insert is local-only). */
 type ClueSelectionServerAction = Exclude<ClueSelectionAction, 'insert'>
 
-/** The exact request payload of `clues.actions.start`. */
+/** User intent before the sending client attaches its localized title. */
 export interface ClueSelectionActionRequest {
   readonly workspaceId: string
   readonly sessionId: string
@@ -124,11 +124,17 @@ export function useSelectionMenuSettings(): SelectionSettings {
   return useSyncExternalStore(subscribeClueSelectionActionContext, () => selectionBridge().settings, () => selectionBridge().settings)
 }
 
+/** Resolve in the page's transport so lazy editors use the same locale as the main client. */
+export function clueActionPayload(request: ClueSelectionActionRequest) {
+  const titlePrefix = request.target === 'side' && !request.prepareOnly ? sidechatTitlePrefix() : undefined
+  return titlePrefix === undefined ? { ...request } : { ...request, titlePrefix }
+}
+
 /** Send one selection action through `clues.actions.start`. */
 export function startClueSelectionAction(request: ClueSelectionActionRequest): Promise<unknown> {
   const starter = selectionBridge().starter
   if (starter !== undefined) return starter(request)
-  return call('clues.actions.start', { ...request })
+  return call('clues.actions.start', clueActionPayload(request))
 }
 
 /** One insert decision: the parent appends the payload to its composer draft. */

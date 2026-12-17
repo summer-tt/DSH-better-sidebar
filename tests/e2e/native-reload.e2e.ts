@@ -94,6 +94,15 @@ test('the native tab types survive an in-page client entry replacement', async (
   await expect(pane.locator(`[role="button"][title$="${SEEDED_FILE}"]:visible`)).toHaveCount(1, { timeout: 30_000 })
 
   // ── Trigger: bump the installed bundle's revision ─────────────────────
+  // Simulate a previous release whose style tag survived but whose class names
+  // no longer match. Keep the global no-drag rule, just like a real upgrade.
+  const bottom = page.locator('[data-dsh-bottom-panel]')
+  await expect(bottom).toHaveCSS('position', 'absolute')
+  await page.locator('style[data-plugin-css="dsh-better-sidebar/shell.module.css"]').evaluate(style => {
+    style.textContent = style.textContent!.replaceAll('_bottomPanel', '_legacyBottomPanel')
+  })
+  await expect(bottom).toHaveCSS('position', 'static')
+
   // Tag the CURRENT host element so the replacement is observable: a disposal
   // removes it (`host.remove()`), and the new activation appends a fresh one.
   await page.evaluate(() => {
@@ -110,6 +119,10 @@ test('the native tab types survive an in-page client entry replacement', async (
   await page.waitForTimeout(2_000)
 
   // ── Assertions: no registration failure, takeover usable ──────────────
+  await expect(bottom).toHaveCSS('position', 'absolute')
+  await expect(bottom).toHaveCSS('visibility', 'hidden')
+  await expect(bottom).not.toBeInViewport()
+  await expect(page.locator('style[data-plugin-css="dsh-better-sidebar/shell.module.css"]')).toHaveCount(1)
   const registrationErrors = consoleErrors.filter(message => REGISTRATION_ERROR.test(message))
   expect(registrationErrors, registrationErrors.join('\n')).toEqual([])
   await expect(

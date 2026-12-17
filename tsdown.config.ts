@@ -86,18 +86,23 @@ const CSS_VIRTUAL_SUFFIX = '.mjs'
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('.', import.meta.url))
 
-/** The style-injection prologue shared by module css and plain css loads. */
+/** Keep the existing key and cascade order across upgrades, including styles left by older bundles. */
 function injectTag(pluginId: string, fileId: string, cssText: string): string {
   const tagId = `${pluginId}/${basename(fileId)}`
   return [
     `const css = ${JSON.stringify(cssText)};`,
     `const tagId = ${JSON.stringify(tagId)};`,
-    `if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {`,
-    `  const tag = document.createElement('style');`,
-    `  tag.dataset.plugin = ${JSON.stringify(pluginId)};`,
-    `  tag.dataset.pluginCss = tagId;`,
-    `  tag.textContent = css;`,
-    `  document.head.appendChild(tag);`,
+    `if (typeof document !== 'undefined') {`,
+    `  const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']');`,
+    `  if (existing === null) {`,
+    `    const tag = document.createElement('style');`,
+    `    tag.dataset.plugin = ${JSON.stringify(pluginId)};`,
+    `    tag.dataset.pluginCss = tagId;`,
+    `    tag.textContent = css;`,
+    `    document.head.appendChild(tag);`,
+    `  } else if (existing.textContent !== css) {`,
+    `    existing.textContent = css;`,
+    `  }`,
     `}`,
   ].join('\n')
 }
@@ -341,6 +346,8 @@ function makeCssPlugin(pluginId: string): BuildPlugin {
       if (fileId.endsWith('.module.css')) {
         const { code, exports: cssExports } = transform({
           filename: fileId,
+          // Lightning CSS hashes the path relative to this root, independent of the build worktree.
+          projectRoot: REPOSITORY_ROOT,
           code: source,
           cssModules: { pattern: `[hash]_[local]` },
           minify: true,

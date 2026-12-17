@@ -4,7 +4,7 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
-### Unreleased
+### v0.35.1+2.0
 
 - Right-click a side conversation tab and choose **Rename**. Only the conversation you clicked changes, even when several tabs share a title.
 

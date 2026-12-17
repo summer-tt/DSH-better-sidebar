@@ -1321,6 +1321,8 @@ export declare function attachLocale(service: {
  * @returns the translated text, or undefined when unavailable.
  */
 export declare function chatT(key: string, params?: Record<string, string | number>): string | undefined;
+/** Resolve at creation time. Without the official dictionary, let the Host supply its English default. */
+export declare function sidechatTitlePrefix(): string | undefined;
 /**
  * Translate a key in one of the HOST's own locale namespaces. Same contract
  * and same deliberately-untyped seam as {@link chatT} — the plugin reads host

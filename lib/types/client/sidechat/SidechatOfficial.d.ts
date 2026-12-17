@@ -36,7 +36,10 @@ type RemoteResult<T> = {
     };
 };
 /** The `sidechat/fork` Remote method the official plugin mounts (alpha.4+). */
-export type OfficialSidechatFork = (sessionId: string) => Promise<RemoteResult<{
+export type OfficialSidechatFork = (request: {
+    sessionId: string;
+    titlePrefix?: string;
+}) => Promise<RemoteResult<{
     readonly sessionId: string;
 }>>;
 /** Bind or clear the official `sidechat/fork` Remote (called by the client entry). */

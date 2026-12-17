@@ -4,6 +4,7 @@ import { ClueError } from './error.ts';
 export interface ClueSessionOperation {
     readonly sessionId: string;
     readonly target: 'main' | 'side';
+    readonly titlePrefix?: string;
     readonly prompt: string;
     readonly requestId: string;
     readonly signal?: AbortSignal;
@@ -16,9 +17,10 @@ export interface ClueSessionReceipt {
 export declare class ClueWriterHeldError extends ClueError {
     constructor(meta?: Record<string, string>);
 }
-/** The side start callback is the already mounted sidechat.start handler. */
+/** The side start callback forks through the official Host service and prompts the child. */
 export declare function createClueSessionDelivery(ctx: Context, startSide: (payload: {
     sessionId: string;
+    titlePrefix?: string;
     question: string;
 }) => Promise<{
     childId: string;

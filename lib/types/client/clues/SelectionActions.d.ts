@@ -23,7 +23,7 @@ export declare const CLUE_SELECTION_ACTIONS: readonly ["insert", "explain", "rew
 export type ClueSelectionAction = (typeof CLUE_SELECTION_ACTIONS)[number];
 /** One server-owned selection action (insert is local-only). */
 type ClueSelectionServerAction = Exclude<ClueSelectionAction, 'insert'>;
-/** The exact request payload of `clues.actions.start`. */
+/** User intent before the sending client attaches its localized title. */
 export interface ClueSelectionActionRequest {
     readonly workspaceId: string;
     readonly sessionId: string;
@@ -57,6 +57,33 @@ export declare function setClueSelectionActionStarter(starter: ClueSelectionActi
 /** The live document is page-owned so lazy editor and core never diverge. */
 export declare function setSelectionMenuSettings(settings: SelectionSettings, language: () => string): void;
 export declare function useSelectionMenuSettings(): SelectionSettings;
+/** Resolve in the page's transport so lazy editors use the same locale as the main client. */
+export declare function clueActionPayload(request: ClueSelectionActionRequest): {
+    workspaceId: string;
+    sessionId: string;
+    resource: ClueClientResourceInput;
+    action: ClueSelectionServerAction;
+    target: "main" | "side";
+    requestId: string;
+    selection: string;
+    comment?: boolean;
+    instruction?: string;
+    actionLabel?: string;
+    prepareOnly?: boolean;
+} | {
+    titlePrefix: string;
+    workspaceId: string;
+    sessionId: string;
+    resource: ClueClientResourceInput;
+    action: ClueSelectionServerAction;
+    target: "main" | "side";
+    requestId: string;
+    selection: string;
+    comment?: boolean;
+    instruction?: string;
+    actionLabel?: string;
+    prepareOnly?: boolean;
+};
 /** Send one selection action through `clues.actions.start`. */
 export declare function startClueSelectionAction(request: ClueSelectionActionRequest): Promise<unknown>;
 /** One insert decision: the parent appends the payload to its composer draft. */

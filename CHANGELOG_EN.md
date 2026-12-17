@@ -4,7 +4,7 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
-### Unreleased
+### v0.35.1+1.4
 
 - New side conversations use the initiating client's interface language for their default title, including those started automatically from selected text. Existing titles stay unchanged.
 

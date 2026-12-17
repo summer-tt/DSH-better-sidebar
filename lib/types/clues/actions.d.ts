@@ -16,12 +16,15 @@ export interface ClueActionStartInput {
     readonly instruction?: string;
     /** User-facing menu label; it distinguishes otherwise identical retry identities. */
     readonly actionLabel?: string;
+    /** Initial side conversation title in the initiating client's language. */
+    readonly titlePrefix?: string;
     /** Build and return the prompt without admitting it to a conversation. */
     readonly prepareOnly?: boolean;
 }
 export interface ClueActionDelivery {
     readonly workspaceId: string;
     readonly sessionId: string;
+    readonly titlePrefix?: string;
     readonly action: ClueSelectionAction;
     readonly target: 'main' | 'side';
     readonly requestId: string;

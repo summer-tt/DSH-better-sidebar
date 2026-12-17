@@ -2,7 +2,7 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
-### 未发布
+### v0.35.1+1.4
 
 - 新建侧边对话时，默认标题跟随发起端的界面语言，选中文本后自动执行操作时也一样。已有对话的标题保持不变。
 

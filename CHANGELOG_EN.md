@@ -4,7 +4,7 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
-### Unreleased
+### v0.35.1+3.0
 
 - The Tasks page uses one stream for the main session and its subagents on the same Host. The range menu covers up to 4,096 sessions per page, or four when Core or the remote Host lacks batch support. Hiding the page releases the list and output subscriptions.
 - With a Core that reports sync status, Tasks distinguishes loading, empty lists, and failed requests. You can retry a failed request from the page.

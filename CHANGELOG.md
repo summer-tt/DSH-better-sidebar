@@ -2,7 +2,7 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
-### 未发布
+### v0.35.1+3.0
 
 - 任务管理页用一条流订阅同一 Host 上主会话和所有子智能体的后台任务，减少远程连接的占用。每页最多显示 4,096 个会话的任务。如果 Core 或远端 Host 不支持批量订阅，每页最多显示 4 个会话的任务。可切换会话范围，隐藏页面时会释放任务列表和输出订阅。
 - 支持同步状态的 Core 会分别显示任务加载进度、空列表和加载错误。加载失败后可在任务管理页重试。

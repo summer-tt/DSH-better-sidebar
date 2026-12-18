@@ -85,12 +85,14 @@ vi.mock('../../src/client/shell/api.ts', () => ({
     // built-in viewer is registered in these scenarios — `setup()` registers
     // the editor tab type only — so only the case that drives it below reads.
     fsRead: (...args: unknown[]) => fsRead(...args),
+    fsReadPage: async () => ({ kind: 'text', text: '<html>prototype</html>', offset: 0, nextOffset: 22, eof: true, size: 22, encoding: 'utf8' }),
     // A `vi.fn` so the external-open cases can drive a refusal: the host route
     // reports a real failure since #412 instead of a silent `{ started: true }`.
     openExternal: vi.fn(async () => ({ started: true })),
   },
   archiveDownloadUrl: () => '/sidebar/archive?id=ar-1',
   downloadUrl: () => '/sidebar/file',
+  htmlUrl: () => '/sidebar/html/prototype.html',
   mediaUrl: () => '/sidebar/file',
   archiveUrl: () => '/sidebar/archive',
   isOutsideWorkspaceMessage: () => false,
@@ -782,6 +784,38 @@ describe('EditorHost (files window)', () => {
       // The preview→edit hop: the panel lives in the CodeMirror surface.
       expect(modeButton('Edit').getAttribute('aria-selected')).toBe('true')
       expect(modeButton('Preview').getAttribute('aria-selected')).toBe('false')
+    } finally {
+      unmount()
+    }
+  })
+
+  it('rechecks HTML size before returning from read-only source to preview', async () => {
+    const { store, ctx } = setup()
+    const service = ctx.betterSidebar
+    const path = '/tmp/prototype.html'
+    service.registerFileViewer({ id: 'html', exts: ['html'], fetchStrategy: 'fsRead', component: TextEditor })
+    const file = { kind: 'too-large', head: 'e30=', reason: 'line', size: 85311 }
+    fsRead.mockResolvedValueOnce(file).mockResolvedValueOnce(file)
+      .mockResolvedValueOnce({ ...file, size: 5 * 1024 * 1024 + 1, reason: 'size' })
+    service.openTab({ type: 'editor', title: 'prototype.html', path, id: `editor:${path}` })
+    const { container, unmount } = mountHost(ctx, store, () =>
+      allLeaves(store.getSnapshot().state!.bottomSplits).flatMap(leaf => leaf.tabs).find(tab => tab.path === path)!)
+    const tab = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent === label)!
+    try {
+      await act(async () => { await Promise.resolve() })
+      for (const read of [2, 3]) {
+        expect(container.querySelector('iframe')).not.toBeNull()
+        expect(tab('Preview').getAttribute('aria-selected')).toBe('true')
+        await act(async () => { tab('Source').click() })
+        expect(container.querySelector('iframe')).toBeNull()
+        expect(container.textContent).toContain('<html>prototype</html>')
+        expect(container.querySelector('.cm-editor, button[aria-label="Save"], button[aria-label="Find"]')).toBeNull()
+        await act(async () => { tab('Preview').click() })
+        expect(fsRead).toHaveBeenCalledTimes(read)
+      }
+      expect(container.querySelector('iframe, .cm-editor')).toBeNull()
+      expect(tab('Source')).toBeUndefined()
+      expect(container.querySelector('a[download]')).not.toBeNull()
     } finally {
       unmount()
     }

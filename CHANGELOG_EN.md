@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### Unreleased
+
+- HTML files up to 5 MiB with very long lines now open in the rendered preview. Switch to Source to read the file in pages or download it. Editing stays disabled.
+
 ### v0.35.1+3.1
 
 - Fixed endless loading when opening a folder link from a side conversation or a path ending in `/` on Linux or macOS. If the tab cannot switch to the folder tree, it shows the path and a Retry button.

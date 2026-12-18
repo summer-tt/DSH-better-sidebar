@@ -59,8 +59,10 @@ import { MdToc } from './MdToc.tsx'
 import { splitMermaidBlocks } from './mermaid-blocks.ts'
 import { localeSignature, t } from '../locales/index.ts'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame.tsx'
+import { MAX_EDITABLE_BYTES } from '../../shared/editor-limits.ts'
+import { EditorModeToggle } from './EditorModeToggle.tsx'
 import type { EditorToolbarState, FileViewerProps } from '../service.ts'
-import { ActionButton, IconButton, Tabs } from '../ui/index.ts'
+import { ActionButton, IconButton } from '../ui/index.ts'
 import css from './editor.module.css'
 
 /** Previewable files (rendered output vs source editing). */
@@ -230,9 +232,9 @@ export function TextEditor(props: FileViewerProps & TextEditorSelectionProps) {
   /** Newline-delimited JSON: it has its own preview (one card per record) on
    *  top of the shared editable CodeMirror surface. */
   const jsonl = viewerId === 'jsonl'
-  /** The file is above the editable threshold: the viewer renders the
-   *  read-only paged preview and no editor at all. */
+  /** Long lines block CodeMirror, but the HTML frame reads the saved file independently. */
   const readOnly = largeFile !== undefined
+  const previewReadOnlyHtml = html && largeFile?.reason === 'line' && largeFile.size <= MAX_EDITABLE_BYTES
   /** The uncommitted-change gutter (issue #212): the `code` viewer only,
    *  gated by ONE boolean setting (on by default). Nothing else — no
    *  end-of-line author widget, no badges, no animation. Read reactively
@@ -1099,17 +1101,12 @@ export function TextEditor(props: FileViewerProps & TextEditorSelectionProps) {
       rect.bottom,
     )
   }
-  const editable = content !== undefined
-  /**
-   * Whether the preview/edit toggle applies. It needs BOTH surfaces to exist:
-   * a read-only paged preview has no editor to switch to, and the `code`
-   * catch-all has no preview to switch to.
-   */
-  const toggleable = !readOnly && (markdown || html || jsonl)
+  const editable = !readOnly && content !== undefined
+  const toggleable = readOnly ? previewReadOnlyHtml : markdown || html || jsonl
   /** A non-CodeMirror surface currently owns the pane (markdown/html render, or
    *  the JSONL record list): the CodeMirror host stays mounted but hidden, so
    *  unsaved edits survive the round trip. */
-  const showingPreview = !readOnly && mode === 'preview' && (markdown || html || jsonl)
+  const showingPreview = toggleable && mode === 'preview'
   const saveLabel = saveState === 'saving' ? t('loading') : saveState === 'saved' ? t('saved') : saveState === 'failed' ? t('saveFailed') : ''
   // Per-feature sandbox escape hatch: the global side card setting (warned)
   // plus a per-surface temporary unlock. The unlock state starts at the
@@ -1144,35 +1141,24 @@ export function TextEditor(props: FileViewerProps & TextEditorSelectionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostToolbar])
 
-  // Above the editable threshold there is no document to edit: the viewer is
-  // the read-only paged preview and nothing else. Returning before the editor
-  // subtree exists is deliberate — it is what guarantees no CodeMirror state
-  // can be built for a file we never loaded.
-  if (readOnly && largeFile !== undefined) {
-    return (
-      <LargeFileView
-        scope={scope}
-        path={path}
-        size={largeFile.size}
-        reason={largeFile.reason}
-        visible={visible}
-        revision={props.mtimeMs ?? 0}
-      />
-    )
-  }
+  const pagedSource = largeFile && (
+    <LargeFileView
+      scope={scope}
+      path={path}
+      size={largeFile.size}
+      reason={largeFile.reason}
+      visible={visible}
+      revision={props.mtimeMs ?? 0}
+    />
+  )
+  if (readOnly && !previewReadOnlyHtml) return pagedSource
 
   return (
     <>
       {!hostToolbar && (
       <div className={css.editorHeader}>
         {toggleable && (
-          <Tabs
-            className={css.editorModeToggle}
-            value={mode}
-            ariaLabel={`${t('preview')} / ${t('edit')}`}
-            options={[{ value: 'preview', label: t('preview') }, { value: 'edit', label: t('edit') }]}
-            onChange={(next) => { setMode(next as ViewMode) }}
-          />
+          <EditorModeToggle mode={mode} readOnly={readOnly} onChange={setMode} />
         )}
         {dirty && <span className={css.dirtyDot} role="img" aria-label={t('unsaved')} title={t('unsaved')} />}
         {editable && (
@@ -1217,6 +1203,7 @@ export function TextEditor(props: FileViewerProps & TextEditorSelectionProps) {
           />
         </>
       )}
+      {mode === 'edit' && pagedSource}
       {jsonl && mode === 'preview' && (
         <LargeFileView
           scope={scope}

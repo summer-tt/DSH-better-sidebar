@@ -51,7 +51,8 @@ import type { ClueSelectionActionTarget } from '../clues/SelectionActions.tsx'
 import { clearRetargetedPath, closePathTabs, consumeRetargetedPath, pathTabKey, retargetPathTabs } from '../explorer/tree-mutations.ts'
 import type { EditorToolbarControls, EditorToolbarState, FileViewerDescriptor, TabActionDescriptor, TabComponentProps } from '../service.ts'
 import { firstLeaf, insertLeafAt, leafWithTab, mintTabId, type SidebarStore, type SidebarTab } from '../shell/state.ts'
-import { ActionButton, IconButton, LoadingIndicator, Tabs, TextInput } from '../ui/index.ts'
+import { ActionButton, IconButton, LoadingIndicator, TextInput } from '../ui/index.ts'
+import { EditorModeToggle } from './EditorModeToggle.tsx'
 import css from './editor.module.css'
 
 /**
@@ -871,17 +872,18 @@ export function EditorHost(props: {
       <div className={css.editorHeader}>
         <EditorPathInput key={path} path={path} cwd={scope.cwd} onOpen={openFile} />
         {toolbar?.modes === true && (
-          <Tabs
-            className={css.editorModeToggle}
-            value={toolbar.mode}
-            ariaLabel={`${t('preview')} / ${t('edit')}`}
-            options={[{ value: 'preview', label: t('preview') }, { value: 'edit', label: t('edit') }]}
+          <EditorModeToggle
+            mode={toolbar.mode}
+            readOnly={toolbar.largeFile === true}
             onChange={(mode) => {
               // Preserve the draft and failed-save baseline when returning to preview.
               if (mode === 'preview' && toolbar.mode === 'edit' && toolbar.dirty !== true && toolbar.saveState !== 'failed') {
                 setReloadSeq(sequence => sequence + 1)
+                // A paged file may have grown past the size limit. Wait for the
+                // fresh read to mount the preview instead of framing it twice.
+                if (toolbar.largeFile) return
               }
-              controlsRef.current?.setMode(mode as 'preview' | 'edit')
+              controlsRef.current?.setMode(mode)
             }}
           />
         )}

@@ -7,7 +7,8 @@
  * #732 premise (a capped read rendered a read-only editor over a prefix of the
  * file): the host refuses the document instead of handing over a prefix, so
  * "save the prefix back over the file" is not a state that can exist any more
- * (see src/editor-limits.ts).
+ * (see src/editor-limits.ts). HTML refused only for line length still
+ * previews the saved file. Its Source tab always uses the read-only pager.
  */
 // @vitest-environment jsdom
 import '../browser-globals.ts'
@@ -15,12 +16,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { act } from 'react-dom/test-utils'
 import type { Context } from '../../src/shared/context-types.ts'
-import { downloadUrl } from '../../src/client/shell/api.ts'
+import { downloadUrl, htmlUrl } from '../../src/client/shell/api.ts'
+import { HTML_IFRAME_SANDBOX } from '../../src/client/editor/html-preview.ts'
 import { LargeFileView, MAX_PREVIEW_ROWS } from '../../src/client/editor/LargeFileView.tsx'
 import { TextEditor } from '../../src/client/editor/TextEditor.tsx'
 import { createSidebarStore } from '../../src/client/shell/state.ts'
 import { attachLocale, t } from '../../src/client/locales/index.ts'
-import { formatByteSize, MAX_EDITABLE_LABEL } from '../../src/shared/editor-limits.ts'
+import { formatByteSize, MAX_EDITABLE_BYTES, MAX_EDITABLE_LABEL, MAX_EDITABLE_LINE_CHARS } from '../../src/shared/editor-limits.ts'
 import { renderRoot, setupReactAct } from '../test-utils.ts'
 import type { FileViewerProps } from '../../src/client/service.ts'
 
@@ -157,6 +159,56 @@ describe('TextEditor over-limit preview', () => {
       expect(container.querySelector('button[aria-label="Save"]')).toBeNull()
       expect(container.querySelector('a[download]')).not.toBeNull()
       expect(readPage).toHaveBeenCalledWith(expect.anything(), PATH, 0)
+    } finally {
+      unmount()
+    }
+  })
+
+  it.each([MAX_EDITABLE_LINE_CHARS, MAX_EDITABLE_BYTES])('previews long-line HTML at %i bytes with paged source only', async (size) => {
+    attachLocale(new FakeLocale())
+    const path = '/p/prototype.html'
+    const text = '<html>' + 'x'.repeat(MAX_EDITABLE_LINE_CHARS - 13) + '</html>'
+    readPage.mockResolvedValue(page(text, 0, size, true))
+    const { container, unmount } = renderRoot(createElement(TextEditor, viewerProps({
+      viewerId: 'html', path, size, largeFile: { size, reason: 'line' },
+    })))
+    const tab = (label: string) => [...container.querySelectorAll('button')].find(b => b.textContent === label)!
+    const expectReadOnly = () => {
+      expect(container.querySelector('.cm-editor, .cm-content, button[aria-label="Save"], button[aria-label="Find"]')).toBeNull()
+      expect(tab('Edit')).toBeUndefined()
+    }
+    try {
+      await flush()
+      expect(container.querySelector('iframe')?.getAttribute('src')).toBe(htmlUrl(SCOPE, path))
+      expect(container.querySelector('iframe')?.getAttribute('sandbox')).toBe(HTML_IFRAME_SANDBOX)
+      expect(readPage).not.toHaveBeenCalled()
+      expectReadOnly()
+      await act(async () => { tab('Source').click() })
+      expect(container.querySelector('iframe')).toBeNull()
+      expect(readPage).toHaveBeenCalledWith(expect.anything(), path, 0)
+      expect(container.textContent).toContain(t('previewLongLineNotice', { size: formatByteSize(size) }))
+      expect(container.textContent).toContain(text)
+      expect(container.querySelector('a[download]')?.getAttribute('href')).toBe(downloadUrl(SCOPE, path))
+      expectReadOnly()
+      act(() => { tab('Preview').click() })
+      expect(container.querySelector('iframe')?.getAttribute('sandbox')).toBe(HTML_IFRAME_SANDBOX)
+      expect(container.querySelector('a[download]')).toBeNull()
+      expectReadOnly()
+    } finally {
+      unmount()
+    }
+  })
+
+  it.each(['size', 'line', undefined] as const)('never frames oversized HTML even with reason %s', async (reason) => {
+    const size = MAX_EDITABLE_BYTES + 1
+    readPage.mockResolvedValue(page(PAGE, 0, size, true))
+    const { container, unmount } = renderRoot(createElement(TextEditor, viewerProps({
+      viewerId: 'html', path: '/p/huge.html', size, largeFile: { size, reason },
+    })))
+    try {
+      await flush()
+      expect(container.querySelector('iframe, .cm-editor, [role="tab"]')).toBeNull()
+      expect(container.textContent).toContain('alpha')
     } finally {
       unmount()
     }

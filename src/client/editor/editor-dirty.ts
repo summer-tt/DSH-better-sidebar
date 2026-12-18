@@ -30,7 +30,7 @@ import { clearDraftBackup } from './editor-draft-backup.ts'
 /** One registered draft: the id it was recorded under, its session, and the file. */
 interface DirtyEntry {
   tabId: string
-  sessionId: string
+  fileSessionId: string
   path: string
 }
 
@@ -54,15 +54,15 @@ function notify(): void {
  * Publish one tab's dirty state: `true` registers the draft (session + path
  * ride along for scoped queries), `false` / `undefined` clears it.
  */
-export function setEditorDirty(tabId: string, dirty: boolean, sessionId: string, path: string): void {
+export function setEditorDirty(tabId: string, dirty: boolean, sessionId: string, path: string, fileSessionId = sessionId): void {
   const key = keyOf(sessionId, tabId)
   if (!dirty) {
     if (dirtyTabs.delete(key)) notify()
     return
   }
   const previous = dirtyTabs.get(key)
-  if (previous !== undefined && previous.path === path) return
-  dirtyTabs.set(key, { tabId, sessionId, path })
+  if (previous !== undefined && previous.path === path && previous.fileSessionId === fileSessionId) return
+  dirtyTabs.set(key, { tabId, fileSessionId, path })
   notify()
 }
 
@@ -140,7 +140,7 @@ export function confirmDiscardDraft(tabId: string, message: string, sessionId?: 
     dirtyTabs.delete(key)
     // The durable backup is the same draft: a confirmed discard must not be
     // offered back on the next open.
-    clearDraftBackup(entry.sessionId, entry.path)
+    clearDraftBackup(entry.fileSessionId, entry.path)
   }
   notify()
   return true

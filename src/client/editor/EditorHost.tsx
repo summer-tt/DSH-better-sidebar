@@ -49,7 +49,7 @@ import { resolveNativeSidebarPath, resolveSidebarPath } from '../explorer/paths.
 import { workspaceIdOfSession, workspaceLocationOf } from '../clues/workspace-id.ts'
 import type { ClueSelectionActionTarget } from '../clues/SelectionActions.tsx'
 import { clearRetargetedPath, closePathTabs, consumeRetargetedPath, pathTabKey, retargetPathTabs } from '../explorer/tree-mutations.ts'
-import type { EditorToolbarControls, EditorToolbarState, FileViewerDescriptor, TabActionDescriptor } from '../service.ts'
+import type { EditorToolbarControls, EditorToolbarState, FileViewerDescriptor, TabActionDescriptor, TabComponentProps } from '../service.ts'
 import { firstLeaf, insertLeafAt, leafWithTab, mintTabId, type SidebarStore, type SidebarTab } from '../shell/state.ts'
 import { ActionButton, IconButton, LoadingIndicator, Tabs, TextInput } from '../ui/index.ts'
 import css from './editor.module.css'
@@ -118,17 +118,6 @@ function treeWidthOf(tab: SidebarTab): number {
     : TREE_WIDTH_DEFAULT
 }
 
-/**
- * Merge a patch into the tab's persisted meta (rides the layout).
- *
- * `sessionId` is the seat session: native ids restart per session and every
- * visited tab's body stays mounted (0.1.7 `keepMounted`), so the tab this call
- * means must be named, not inferred from whichever seat is on screen.
- */
-function patchMeta(ctx: Context, tab: SidebarTab, sessionId: string, patch: Record<string, unknown>): void {
-  ctx.get('betterSidebar')?.updateTab(tab.id, { meta: { ...metaOf(tab), ...patch } }, sessionId)
-}
-
 /** Clamp one dock width into the contract range. */
 function clampTreeWidth(value: number): number {
   return Math.min(TREE_WIDTH_MAX, Math.max(TREE_WIDTH_MIN, Math.round(value)))
@@ -184,6 +173,8 @@ export function EditorHost(props: {
   visible?: boolean
   expanded: string[]
   revealed: string[]
+  seatSessionId?: string
+  onUpdateTab?: TabComponentProps['onUpdateTab']
   onToggleDir: (path: string) => void
   onReferenceFile: (path: string, isDir: boolean) => void
   /** Append a row's absolute path to the composer draft (passed through to
@@ -192,6 +183,7 @@ export function EditorHost(props: {
 }) {
   const { ctx, store, scope, tab, expanded, revealed, onToggleDir, onReferenceFile, onAddToConversation } = props
   const visible = props.visible !== false
+  const seatSessionId = props.seatSessionId ?? scope.sessionId
   const path = tab.path ?? ''
   const title = tab.title
   // A callback crosses the lazy-editor bundle boundary by props. Reading the
@@ -331,6 +323,16 @@ export function EditorHost(props: {
   // The plugin's own service (native-tab opens, "open to the side"): absent in
   // stripped-down hosts, where every flow degrades to the bottom workbench.
   const service = ctx.get('betterSidebar')
+  // Native tabs carry their own write target. Workbench tabs live in the
+  // resource session itself. File reads always use the resource scope.
+  const updateTab: NonNullable<TabComponentProps['onUpdateTab']> = props.onUpdateTab ?? (patch => {
+    if (service === undefined || service.hasTab?.(tab.id, seatSessionId) === false) return false
+    service.updateTab(tab.id, patch, seatSessionId)
+    return true
+  })
+  const patchMeta = (patch: Record<string, unknown>): void => {
+    updateTab({ meta: { ...metaOf(tab), ...patch } })
+  }
   // The file tree's "open with" configuration (pluginSettings['editor']): a
   // blob subscription, so a pin click or a settings-page edit re-renders the
   // menu immediately. The parsed config also drives which targets are shown
@@ -352,7 +354,7 @@ export function EditorHost(props: {
   // folder, no editor chrome.
   const showEmpty = path === ''
   const treeOnly = showEmpty && !inPlace
-  const folderRoot = isDir ? path : undefined
+  const folderRoot = isDir ? resolveNativeSidebarPath(scope.cwd, path) : undefined
 
   /**
    * Open a file from THIS window (tree click / search row / path input):
@@ -374,20 +376,24 @@ export function EditorHost(props: {
       // that instance — ask before dropping it, reading the same dirty
       // registry the tab close uses. Re-opening the current path is not a
       // switch.
-      if (absolute !== path && isEditorDirty(tab.id, scope.sessionId)) {
+      if (absolute !== path && isEditorDirty(tab.id, seatSessionId)) {
         if (!confirmDiscard(t('switchUnsavedConfirm'))) return
         // The confirmed switch discards the live draft: drop its durable
         // backup too, or the next open would offer the discarded bytes back.
         clearDraftBackup(scope.sessionId, path)
       }
-      ctx.get('betterSidebar')?.updateTab(tab.id, { path: absolute, title: baseName(absolute) }, scope.sessionId)
+      updateTab({ path: absolute, title: baseName(absolute), ...(isDir ? { meta: { ...metaOf(tab), dir: false } } : {}) })
     } else {
-      openSidebarFile(ctx, scope.sessionId, absolute, { cwd: scope.cwd })
+      openFileNewTab(absolute)
     }
   }
 
   /** The context menu's explicit "new tab" escape (per-path dedupe). */
   const openFileNewTab = (absolute: string): void => {
+    if (service !== undefined && seatSessionId !== scope.sessionId) {
+      service.openTab({ type: 'editor', path: absolute, fileSessionId: scope.sessionId }, { sessionId: seatSessionId })
+      return
+    }
     openSidebarFile(ctx, scope.sessionId, absolute, { cwd: scope.cwd })
   }
 
@@ -407,12 +413,14 @@ export function EditorHost(props: {
     // `store.tabOpen` answers from THIS session's own state map — the bottom
     // workbench's splits. A natively-hosted tab (right Sidebar) is absent
     // from them even while it is on screen.
-    if (service !== undefined && !store.tabOpen(scope.sessionId, tab.id)) {
+    if (service !== undefined && !store.tabOpen(seatSessionId, tab.id)) {
       // The seed names the editor type, but the native branch of openTab
       // turns an editor PATH seed into a resource address and lets the HOST's
       // tab registry decide the claiming type (#695) — a third-party type
       // with a more specific pattern receives this side gesture too.
-      service.openTab({ type: 'editor', path: absolute, target: 'side' }, scope)
+      const sameSession = seatSessionId === scope.sessionId
+      const resource = sameSession ? {} : { fileSessionId: scope.sessionId }
+      service.openTab({ type: 'editor', path: absolute, target: 'side', ...resource }, sameSession ? scope : { sessionId: seatSessionId })
       return
     }
     store.reduce((state) => {
@@ -495,9 +503,9 @@ export function EditorHost(props: {
   // path switch remounts the viewer) so a guard can never outlive its draft.
   useEffect(() => {
     if (path === '' || isDir) return
-    setEditorDirty(tab.id, toolbar?.dirty === true, scope.sessionId, path)
-    return () => { clearEditorDirty(tab.id, scope.sessionId) }
-  }, [tab.id, toolbar?.dirty, scope.sessionId, path, isDir])
+    setEditorDirty(tab.id, toolbar?.dirty === true, seatSessionId, path, scope.sessionId)
+    return () => { clearEditorDirty(tab.id, seatSessionId) }
+  }, [tab.id, toolbar?.dirty, seatSessionId, scope.sessionId, path, isDir])
 
   // The docked panel's drag-resize: pointer capture on the handle itself
   // (no window listeners — the captured pointer keeps tracking even off the
@@ -538,12 +546,10 @@ export function EditorHost(props: {
     dragRef.current = null
     setDragWidth(null)
     const finalWidth = clampTreeWidth(drag.startWidth + (drag.startX - event.clientX))
-    if (finalWidth !== treeWidthOf(tab)) patchMeta(ctx, tab, scope.sessionId, { treeWidth: finalWidth })
+    if (finalWidth !== treeWidthOf(tab)) patchMeta({ treeWidth: finalWidth })
   }
 
-  /** The rename-marker key for this tab (see `pathTabKey`): the session this
-   *  editor reads and writes in, plus the tab id. */
-  const retargetKey = pathTabKey(scope.sessionId, tab.id)
+  const retargetKey = pathTabKey(seatSessionId, tab.id)
   /** The path this editor last loaded (or was mounted on) — the rename retarget
    *  announces itself as a move away from it. */
   const loadedPathRef = useRef(path)
@@ -652,13 +658,14 @@ export function EditorHost(props: {
               // scope.cwd is the fallback (a stripped ctx may not expose the
               // list). `resolveNativeSidebarPath` also normalizes separators to
               // that root's dialect (#1029 follow-up).
-              const sessionCwd = ctx.sessions?.list?.getSnapshot?.()?.byId?.[scope.sessionId]?.cwd ?? scope.cwd
-              const absolute = resolveNativeSidebarPath(sessionCwd, path)
-              ctx.get('betterSidebar')?.updateTab(tab.id, {
-                path: absolute,
-                title: baseName(absolute),
-                meta: { ...metaOf(tab), dir: true },
-              }, scope.sessionId)
+              try {
+                const sessionCwd = ctx.sessions?.list?.getSnapshot?.()?.byId?.[scope.sessionId]?.cwd ?? scope.cwd
+                const absolute = resolveNativeSidebarPath(sessionCwd, path)
+                if (updateTab({ path: absolute, title: baseName(absolute) || absolute, meta: { ...metaOf(tab), dir: true } })) return
+              } catch (cause) {
+                console.error('[dsh-better-sidebar] folder tab update failed', cause)
+              }
+              setLoad({ status: 'error', message: t('editorFolderOpenFailed', { path }) })
               return
             }
             setToolbar(null)
@@ -709,11 +716,7 @@ export function EditorHost(props: {
             const repairMatches = [...matches]
             if (repairMatches.length === 1) {
               const repairedPath = repairMatches[0]!
-              const betterSidebar = ctx.get('betterSidebar')
-              if (betterSidebar?.updateTab !== undefined) {
-                betterSidebar.updateTab(tab.id, { path: repairedPath, title: baseName(repairedPath) }, scope.sessionId)
-                return
-              }
+              if (updateTab({ path: repairedPath, title: baseName(repairedPath) })) return
             }
             setLoad({ status: 'error', message, fileNotFound: true, windowsAbsolutePath: true, repairStatus: 'done', repairMatches })
           })
@@ -725,7 +728,7 @@ export function EditorHost(props: {
     // A tree root change must not reopen an absolute file and discard its draft.
     // Relative paths still reload when their base changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope.sessionId, relativeFileCwd, path, ctx, showEmpty, isDir, reloadSeq])
+  }, [tab.id, seatSessionId, scope.sessionId, relativeFileCwd, path, ctx, showEmpty, isDir, reloadSeq])
 
   // Save-then-refresh in preview mode (issue #167 part C): the edge into
   // 'saved' (never a lingering 'saved' state) triggers exactly one reload, so
@@ -780,7 +783,7 @@ export function EditorHost(props: {
 
   const treeOpen = treeOpenOf(tab)
   /** Persist the panel flag on the tab (survives reloads with the layout). */
-  const toggleTree = (): void => { patchMeta(ctx, tab, scope.sessionId, { treeOpen: !treeOpen }) }
+  const toggleTree = (): void => { patchMeta({ treeOpen: !treeOpen }) }
   const saveLabel = toolbar === null ? ''
     : toolbar.saveState === 'saving' ? t('loading')
       : toolbar.saveState === 'saved' ? t('saved')
@@ -980,7 +983,7 @@ export function EditorHost(props: {
                   <div>{t('editorPathRepairChoices')}</div>
                   {load.repairMatches.map(candidate => (
                     <Button key={candidate} variant="outline" onClick={() => {
-                      ctx.get('betterSidebar')?.updateTab(tab.id, { path: candidate, title: baseName(candidate) }, scope.sessionId)
+                      updateTab({ path: candidate, title: baseName(candidate) })
                     }}>
                       {candidate}
                     </Button>

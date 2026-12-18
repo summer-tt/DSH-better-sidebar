@@ -129,6 +129,7 @@ export const de: Record<string, string> = {
   explorerExcludeAdd: 'Hinzufügen',
   explorerExcludeRemove: 'Entfernen',
   editorTreeToggle: 'Dateibaum-Panel',
+  editorFolderOpenFailed: 'Der Ordner „{path}“ konnte in diesem Tab nicht geöffnet werden. Versuche es erneut.',
   editorFileNotFound: 'Datei nicht gefunden: {path}',
   editorMarkdownPathHint: 'Markdown hat möglicherweise einen Backslash im Windows-Pfad entfernt. Verwende Schrägstriche oder setze den Pfad in einen Codeblock.',
   editorPathRepairSearching: 'Mögliche Windows-Pfade werden geprüft…',

@@ -133,12 +133,23 @@ export function resolveSidebarPath(cwd: string | undefined, path: string): strin
  * different strings for one directory, so the root level waited on its
  * loading placeholder forever (#1029 follow-up). Normalizing to the base's
  * dialect also drops a trailing separator, exactly as `path.resolve` does
- * (a drive root keeps it). A non-Windows base returns the plain join: on
- * POSIX a backslash is a legal filename character.
+ * (a drive root keeps it). On POSIX only `/` separates components and the
+ * root must stay `/`. A backslash is a legal filename character.
  */
 export function resolveNativeSidebarPath(cwd: string | undefined, path: string): string {
   const resolved = resolveSidebarPath(cwd, path)
-  if (cwd === undefined || !cwd.includes('\\')) return resolved
+  if (cwd === undefined || !cwd.includes('\\')) {
+    if (!resolved.startsWith('/')) return resolved
+    // Mirror path.resolve for absolute POSIX paths without treating a literal
+    // backslash as a separator or resolving symbolic links on the client.
+    const parts: string[] = []
+    for (const part of resolved.split('/')) {
+      if (part === '' || part === '.') continue
+      if (part === '..') parts.pop()
+      else parts.push(part)
+    }
+    return `/${parts.join('/')}`
+  }
   const normalized = resolved.replace(/\//g, '\\')
   if (/^[A-Za-z]:\\$/.test(normalized)) return normalized
   return normalized.replace(/\\+$/, '')

@@ -241,7 +241,7 @@ describe('editor-dirty registry', () => {
     expect(isEditorDirty('t1', 's9')).toBe(true)
   })
 
-  it('a confirmed discard drops the durable draft backup too, a declined one keeps it', () => {
+  it.each(['s1', 'side'])('discarding in seat %s drops only the confirmed file backup', seat => {
     // The backup is the same draft: offering it back after the user chose to
     // discard would resurrect what they just dropped.
     const release = registerDraftSource('s1', '/tmp/durable.ts', () => 'live draft')
@@ -250,13 +250,13 @@ describe('editor-dirty registry', () => {
     release()
     const confirmSpy = vi.fn().mockReturnValue(false)
     vi.stubGlobal('confirm', confirmSpy)
-    setEditorDirty('t1', true, 's1', '/tmp/durable.ts')
+    setEditorDirty('t1', true, seat, '/tmp/durable.ts', 's1')
 
-    expect(confirmDiscardDraft('t1', 'sure?', 's1')).toBe(false)
+    expect(confirmDiscardDraft('t1', 'sure?', seat)).toBe(false)
     expect(readDraftBackup('s1', '/tmp/durable.ts', 'disk')).toBe('live draft')
 
     confirmSpy.mockReturnValue(true)
-    expect(confirmDiscardDraft('t1', 'sure?', 's1')).toBe(true)
+    expect(confirmDiscardDraft('t1', 'sure?', seat)).toBe(true)
     expect(readDraftBackup('s1', '/tmp/durable.ts', 'disk')).toBeNull()
   })
 })

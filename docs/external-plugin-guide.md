@@ -370,6 +370,9 @@ interface TabComponentProps {
   visible: boolean             // 是否当前激活 tab 且面板打开（不可见时暂停轮询等）
   // 以下由内置 tab 使用，外部 tab 可忽略：
   expanded?: string[]          // 文件树的展开目录集
+  seatSessionId?: string       // 原生标签所属的会话，可能和资源会话 scope.sessionId 不同
+  // 原生侧栏将更新绑定到当前标签所属的会话。标签关闭、资源切换或更新未生效时返回 false。
+  onUpdateTab?: (patch: Pick<Partial<SidebarTab>, 'path' | 'title' | 'meta'>) => boolean
   onToggleDir?: (path: string) => void
   // 在会话 composer 插入一条 @ 引用。isDir=true 为目录：纯文本 `@dir/`
   // （含空格时按宿主语法加引号成 `@"my dir/"`，否则宿主读不成 folder），
@@ -395,6 +398,7 @@ interface TabComponentProps {
 
 实践建议：
 
+- 文件读写使用 `scope.sessionId`。从侧边对话打开文件时，资源和标签页可能属于不同会话。原生侧栏中的组件可用 `onUpdateTab` 更新当前标签页，异步请求结束时也要检查返回值。底部工作台中的组件仍可用 `updateTab` 更新所属会话的标签页。
 - **用 `visible` 做性能门**：subagent 内置页在 `visible === false` 时暂停轮询；你的页面若有轮询/订阅，同样处理。
 - **用 `scope.sessionId`（+ `scope.cwd`）访问会话数据**：所有 `/sidebar/api/*` 请求都要带这两个字段（见 §6）。
 
@@ -914,6 +918,8 @@ interface OpenTabSeed {
   title?: string
   /** 文件路径：editor = 打开文件资源；其余类型 = 组件种子（落在 tab.path，v0.19.2+） */
   path?: string
+  /** 原生 editor 可指定读取文件的会话。openTab 的 scope 仍决定标签在哪个会话中打开。 */
+  fileSessionId?: string
   diff?: SidebarTab['diff']
   /** 文件引用带的行号（`a.c#L131` / `a.c:131`，1 基，#826）。只对 `editor`
    *  有意义：它是一次性导航——编辑器到达时定位一次（markdown/html 因此

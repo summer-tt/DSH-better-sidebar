@@ -50,6 +50,17 @@ describe('path helpers', () => {
     expect(resolveNativeSidebarPath(undefined, 'src/a.ts')).toBe('src/a.ts')
   })
 
+  it('matches POSIX directory listing keys without stripping roots or literal backslashes', () => {
+    expect(resolveNativeSidebarPath('/work', 'report/logs///')).toBe('/work/report/logs')
+    expect(resolveNativeSidebarPath('/work', 'report//./logs/')).toBe('/work/report/logs')
+    expect(resolveNativeSidebarPath('/work', '/work/../report/./logs')).toBe('/report/logs')
+    expect(resolveNativeSidebarPath('/work', '/../../')).toBe('/')
+    expect(resolveNativeSidebarPath('/work', '/')).toBe('/')
+    expect(resolveNativeSidebarPath(undefined, '///')).toBe('/')
+    expect(resolveNativeSidebarPath('/work', 'literal\\/')).toBe('/work/literal\\')
+    expect(resolveNativeSidebarPath(undefined, '')).toBe('')
+  })
+
   it('keeps UNC produced paths absolute instead of joining them onto the cwd', () => {
     // Pure client function: UNC detection is platform-independent, so these
     // assertions run on every host without a platform guard.

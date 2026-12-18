@@ -139,6 +139,7 @@ export const ru: Record<string, string> = {
   explorerExcludeAdd: 'Добавить',
   explorerExcludeRemove: 'Убрать',
   editorTreeToggle: 'Панель дерева файлов',
+  editorFolderOpenFailed: 'Не удалось открыть папку «{path}» в этой вкладке. Повторите попытку.',
   editorFileNotFound: 'Файл не найден: {path}',
   editorMarkdownPathHint: 'Markdown мог удалить обратную косую черту из этого пути Windows. Используйте прямые косые черты или поместите путь в блок кода.',
   editorPathRepairSearching: 'Проверка возможных путей Windows…',

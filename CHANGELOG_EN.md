@@ -4,6 +4,11 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### Unreleased
+
+- Fixed endless loading when opening a folder link from a side conversation or a path ending in `/` on Linux or macOS. If the tab cannot switch to the folder tree, it shows the path and a Retry button.
+- Files opened from a side conversation’s folder now use the original session for reads and the current session for tabs and split panes. Tabs with the same ID in other sessions keep their unsaved-change prompts and pending renames.
+
 ### v0.35.1+3.0
 
 - The Tasks page uses one stream for the main session and its subagents on the same Host. The range menu covers up to 4,096 sessions per page, or four when Core or the remote Host lacks batch support. Hiding the page releases the list and output subscriptions.

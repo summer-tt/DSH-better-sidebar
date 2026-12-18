@@ -577,6 +577,20 @@ export function NativeTabBody(props: NativeBodyInjected & NativeBodyFrameworkPro
           visible: nativeTab.visible,
           expanded: view.expanded,
           revealed: view.revealed,
+          seatSessionId,
+          onUpdateTab: patch => {
+            // The resource can belong to a side conversation. A late read must
+            // never patch its same-numbered tab or a replacement in this seat.
+            const current = records.get(seatSessionId, nativeTab.id)
+            if (nativeTab.signal.aborted || current === undefined || current.contentId !== nativeTab.contentId
+              || current.scope.sessionId !== scopeSessionId || current.tab.path !== view.tab.path
+              || service.hasTab?.(nativeTab.id, seatSessionId) === false) return false
+            service.updateTab(nativeTab.id, patch, seatSessionId)
+            // updateTab also supports the bottom workbench and returns void.
+            // Only a synchronous change of this native record counts here.
+            const updated = records.get(seatSessionId, nativeTab.id)
+            return updated !== undefined && updated.tab !== current.tab
+          },
           onToggleDir: (path: string) => { records.toggleExpanded(seatSessionId, nativeTab.id, path) },
           onReferenceFile: (path: string, isDir: boolean) => { referenceInChat(ctx, scopeSessionId, path, isDir) },
           onAddToConversation: (path: string) => { appendPathToConversation(ctx, scopeSessionId, path) },

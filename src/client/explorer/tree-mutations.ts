@@ -40,12 +40,6 @@ interface PathTab {
    *  ABSOLUTE paths while a tab opened from a chat link carries the address's
    *  workspace-relative spelling, so every comparison runs here. */
   absolute: string
-  /** The session this tab's EDITOR reads and writes in — the `scope.sessionId`
-   *  its host registers the unsaved draft under, so it is the one the close
-   *  guard has to name. Absent only for a native tab whose address named no
-   *  session (the guard then reads conservatively rather than missing the
-   *  record and closing a live draft without asking). */
-  scopeSessionId: string | undefined
   /** The tab's current title — the rename reconciliation retitles a page only
    *  when this is the file name the tree itself wrote there. */
   title: string
@@ -57,17 +51,15 @@ interface PathTab {
 }
 
 /**
- * The rename-marker key for one tab: the session its editor runs in, plus the
- * tab id.
+ * The rename-marker key pairs the tab's owning session with its id.
  *
  * Native tab ids restart per session — `tab1` exists in every conversation —
  * so the id alone is not an identity. Keyed by the id alone, two seats' editors
  * shared one marker, and an editor whose own path did NOT move (its effect
  * clears the marker it finds) wiped the other seat's pending move; that other
  * editor then reloaded the renamed file and dropped the draft this whole
- * mechanism exists to protect. The session half is the one the editor reads in
- * its `scope.sessionId`, so the writers here and the reader in `EditorHost`
- * build the same key.
+ * mechanism exists to protect. Multiple seats can show files from the same
+ * side conversation, so the file's session cannot identify the tab either.
  */
 export function pathTabKey(sessionId: string, tabId: string): string {
   return `${sessionId}\u0000${tabId}`
@@ -88,9 +80,7 @@ interface Retarget {
  * the editor instance, so the retarget announces itself here instead: the
  * editor keeps its document and the next save simply lands on the new name.
  *
- * A list per key rather than one slot: two tabs can still share a key (two
- * seats showing the same session's file under the same id), and each of them
- * has to claim the move on its own.
+ * Keep each pending move until the corresponding editor update arrives.
  */
 const retargetedPaths = new Map<string, Retarget[]>()
 
@@ -145,7 +135,6 @@ function pathTabsOf(store: SidebarStore, native: readonly NativePathTab[]): Path
           path: tab.path,
           title: tab.title,
           absolute: tab.path,
-          scopeSessionId: sessionId,
           sessionId,
         })
       }
@@ -153,7 +142,7 @@ function pathTabsOf(store: SidebarStore, native: readonly NativePathTab[]): Path
   }
   for (const tab of native) {
     tabs.push({
-      key: pathTabKey(tab.scopeSessionId, tab.id),
+      key: pathTabKey(tab.sessionId, tab.id),
       id: tab.id,
       path: tab.path,
       title: tab.title,
@@ -162,10 +151,6 @@ function pathTabsOf(store: SidebarStore, native: readonly NativePathTab[]): Path
       // raw against the tree's absolute paths skipped exactly those tabs, so the
       // comparison runs on the resolved form while the tab keeps its spelling.
       absolute: resolveSidebarPath(tab.cwd, tab.path),
-      // The SEAT session (below) keys the record; THIS one is the namespace the
-      // editor behind it runs in, and a file address may name a session other
-      // than the column it is drawn in.
-      scopeSessionId: tab.scopeSessionId,
       sessionId: tab.sessionId,
     })
   }
@@ -239,7 +224,7 @@ export function closePathTabs(ctx: Context, store: SidebarStore, target: string,
     // `isWithinWorkspace` is true for the target itself too, so one test covers
     // both "this exact file" and "anything under this directory".
     if (!isWithinWorkspace(target, tab.absolute)) continue
-    if (!confirmDiscardDraft(tab.id, unsavedMessage, tab.scopeSessionId)) continue
+    if (!confirmDiscardDraft(tab.id, unsavedMessage, tab.sessionId)) continue
     // The tab is going away: a move announced for it can never be claimed.
     clearRetargetedPath(tab.key)
     service.closeTab(tab.id, { sessionId: tab.sessionId })

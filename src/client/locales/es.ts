@@ -132,6 +132,7 @@ export const es: Record<string, string> = {
   explorerExcludeAdd: "Añadir",
   explorerExcludeRemove: "Quitar",
   editorTreeToggle: "Panel del árbol de archivos",
+  editorFolderOpenFailed: "No se pudo abrir la carpeta «{path}» en esta pestaña. Vuelve a intentarlo.",
   editorFileNotFound: "Archivo no encontrado: {path}",
   editorMarkdownPathHint: "Puede que Markdown haya consumido una barra invertida en esta ruta de Windows. Prueba con barras normales o pon la ruta en un bloque de código.",
   editorPathRepairSearching: "Comprobando posibles rutas de Windows…",

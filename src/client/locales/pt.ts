@@ -126,6 +126,7 @@ export const pt: Record<string, string> = {
   explorerExcludeAdd: 'Adicionar',
   explorerExcludeRemove: 'Remover',
   editorTreeToggle: 'Painel da árvore de arquivos',
+  editorFolderOpenFailed: 'Não foi possível abrir a pasta “{path}” nesta aba. Tente novamente.',
   editorFileNotFound: 'Arquivo não encontrado: {path}',
   editorMarkdownPathHint: 'O Markdown pode ter removido uma barra invertida deste caminho do Windows. Experimente usar barras normais ou colocar o caminho em um bloco de código.',
   editorPathRepairSearching: 'Verificando possíveis caminhos do Windows…',

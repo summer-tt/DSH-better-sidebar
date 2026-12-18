@@ -135,6 +135,7 @@ export const fr: Record<string, string> = {
   explorerExcludeAdd: 'Ajouter',
   explorerExcludeRemove: 'Supprimer',
   editorTreeToggle: 'Panneau d’arborescence',
+  editorFolderOpenFailed: 'Impossible d’ouvrir le dossier « {path} » dans cet onglet. Réessayez.',
   editorFileNotFound: 'Fichier introuvable : {path}',
   editorMarkdownPathHint: 'Markdown a peut-être supprimé une barre oblique inverse de ce chemin Windows. Essayez les barres obliques ou placez le chemin dans un bloc de code.',
   editorPathRepairSearching: 'Recherche de chemins Windows possibles…',

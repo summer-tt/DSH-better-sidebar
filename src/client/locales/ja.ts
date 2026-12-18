@@ -141,6 +141,7 @@ export const ja: Record<string, string> = {
   explorerExcludeAdd: '追加',
   explorerExcludeRemove: '削除',
   editorTreeToggle: 'ファイルツリーパネル',
+  editorFolderOpenFailed: 'このタブでフォルダー「{path}」を開けませんでした。もう一度お試しください。',
   editorFileNotFound: 'ファイルが見つかりません: {path}',
   editorMarkdownPathHint: 'Markdown が Windows パスのバックスラッシュを取り除いた可能性があります。スラッシュを使うか、パスをコードブロックに入れてください。',
   editorPathRepairSearching: 'Windows パスの候補を確認しています…',

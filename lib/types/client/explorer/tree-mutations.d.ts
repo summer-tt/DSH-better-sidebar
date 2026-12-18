@@ -25,17 +25,15 @@
 import type { Context } from '../../shared/context-types.ts';
 import { type SidebarStore } from '../shell/state.ts';
 /**
- * The rename-marker key for one tab: the session its editor runs in, plus the
- * tab id.
+ * The rename-marker key pairs the tab's owning session with its id.
  *
  * Native tab ids restart per session — `tab1` exists in every conversation —
  * so the id alone is not an identity. Keyed by the id alone, two seats' editors
  * shared one marker, and an editor whose own path did NOT move (its effect
  * clears the marker it finds) wiped the other seat's pending move; that other
  * editor then reloaded the renamed file and dropped the draft this whole
- * mechanism exists to protect. The session half is the one the editor reads in
- * its `scope.sessionId`, so the writers here and the reader in `EditorHost`
- * build the same key.
+ * mechanism exists to protect. Multiple seats can show files from the same
+ * side conversation, so the file's session cannot identify the tab either.
  */
 export declare function pathTabKey(sessionId: string, tabId: string): string;
 /** Whether this exact move is one `key` has not applied yet. Consumes it: a

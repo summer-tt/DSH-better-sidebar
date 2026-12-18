@@ -28,7 +28,7 @@
  * Publish one tab's dirty state: `true` registers the draft (session + path
  * ride along for scoped queries), `false` / `undefined` clears it.
  */
-export declare function setEditorDirty(tabId: string, dirty: boolean, sessionId: string, path: string): void;
+export declare function setEditorDirty(tabId: string, dirty: boolean, sessionId: string, path: string, fileSessionId?: string): void;
 /**
  * Drop a tab's entry (its editor host unmounted). Idempotent.
  * @param sessionId - the owning session; omitted drops the id in EVERY session

@@ -138,6 +138,7 @@ export declare const zh: {
     explorerExcludeAdd: string;
     explorerExcludeRemove: string;
     editorTreeToggle: string;
+    editorFolderOpenFailed: string;
     editorFileNotFound: string;
     editorMarkdownPathHint: string;
     editorPathRepairSearching: string;

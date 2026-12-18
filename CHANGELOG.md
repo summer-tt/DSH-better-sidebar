@@ -2,7 +2,7 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
-### 未发布
+### v0.35.1+3.1
 
 - 修复从侧边对话打开目录链接，或在 Linux、macOS 上打开以 `/` 结尾的目录时，文件面板一直显示“加载中”的问题。无法切换到目录树时，面板会显示目录路径和“重试”按钮。
 - 从侧边对话的目录打开文件时，新标签和分栏留在当前会话，文件仍从原会话读取。其他会话里编号相同的标签会保留未保存提示和重命名记录。

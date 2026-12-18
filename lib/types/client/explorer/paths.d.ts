@@ -79,7 +79,7 @@ export declare function resolveSidebarPath(cwd: string | undefined, path: string
  * different strings for one directory, so the root level waited on its
  * loading placeholder forever (#1029 follow-up). Normalizing to the base's
  * dialect also drops a trailing separator, exactly as `path.resolve` does
- * (a drive root keeps it). A non-Windows base returns the plain join: on
- * POSIX a backslash is a legal filename character.
+ * (a drive root keeps it). On POSIX only `/` separates components and the
+ * root must stay `/`. A backslash is a legal filename character.
  */
 export declare function resolveNativeSidebarPath(cwd: string | undefined, path: string): string;

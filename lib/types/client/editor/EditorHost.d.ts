@@ -1,6 +1,7 @@
 import type { Context } from '../../shared/context-types.ts';
 import { type SessionScope } from '../shell/api.ts';
 import type { ClueSelectionActionTarget } from '../clues/SelectionActions.tsx';
+import type { TabComponentProps } from '../service.ts';
 import { type SidebarStore, type SidebarTab } from '../shell/state.ts';
 /** Project this exact file against the live registered workspace, never the session cwd. */
 export declare function editorSelectionTargetOf(ctx: Context, sessionId: string, path: string): ClueSelectionActionTarget | undefined;
@@ -14,6 +15,8 @@ export declare function EditorHost(props: {
     visible?: boolean;
     expanded: string[];
     revealed: string[];
+    seatSessionId?: string;
+    onUpdateTab?: TabComponentProps['onUpdateTab'];
     onToggleDir: (path: string) => void;
     onReferenceFile: (path: string, isDir: boolean) => void;
     /** Append a row's absolute path to the composer draft (passed through to

@@ -161,6 +161,10 @@ export interface TabComponentProps {
     expanded?: string[];
     /** The explorer's reveal-highlight set (ExplorerView; "Show in folder" targets). */
     revealed?: string[];
+    /** Session owning the native tab, which can differ from the file's scope. */
+    seatSessionId?: string;
+    /** Update this native tab in its owning session. Returns false if the target changed or the update failed. */
+    onUpdateTab?: (patch: Pick<Partial<SidebarTab>, 'path' | 'title' | 'meta'>) => boolean;
     onToggleDir?: (path: string) => void;
     onReferenceFile?: (path: string, isDir: boolean) => void;
     /** Append the row's absolute path to the composer draft (the explorer's
@@ -733,6 +737,8 @@ export interface OpenTabSeed {
      * v0.19.0/v0.19.1 every path seed was rerouted into a file open).
      */
     path?: string;
+    /** Native editor only. Read the file in this session while placing the tab in the requested layout. */
+    fileSessionId?: string;
     /** A diff reference (the diff tab's content seed). */
     diff?: SidebarTab['diff'];
     /**
@@ -1174,7 +1180,7 @@ export declare function matchUrlTarget(tabs: readonly TabDescriptor[], url: URL)
  * The plugin version this service instance reports. Keep in lockstep with
  * `package.json`'s version — `tests/service.spec.ts` asserts the pair.
  */
-export declare const SIDEBAR_SERVICE_VERSION = "0.35.1+3.0";
+export declare const SIDEBAR_SERVICE_VERSION = "0.35.1+3.1";
 /**
  * Monotonic capability list consumers use to gate new API usage (features
  * are never removed). Each string names a v0.12.0+ capability:

@@ -5,7 +5,7 @@
  * jump-back). All of it reacts to the host's live feeds for the CURRENT
  * session; the sidebar shell only consumes the returned jump-back ref.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { Context, SidebarJobView, SidebarSessionList } from '../../shared/context-types.ts'
 import type { SidebarStore } from './state.ts'
 import { isNarrowWidth } from './breakpoints.ts'
@@ -354,7 +354,11 @@ export function useHostFeeds(feeds: {
    * first frame of a session that already had running jobs must not surface
    * them as new work.
    */
-  const availableJobs = clientJobs(ctx)
+  // Cordis can wrap the same service on each lookup. Restarting watchRows on
+  // every wrapper publishes another loading snapshot and loops. The backing
+  // state stays stable until a service is provided, removed or replaced.
+  const jobsState = clientJobs(ctx)?.state
+  const availableJobs = useMemo(() => jobsState === undefined ? undefined : clientJobs(ctx), [ctx, jobsState])
   const jobsService = availableJobs !== undefined && sessionId !== undefined
     && store.isPrefsReady() && store.getPrefs().autoOpenJobs
     && ctx.get('betterSidebar')?.isTabEnabled('subagent') !== false

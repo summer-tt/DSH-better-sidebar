@@ -8,6 +8,7 @@
 
 - Fixed endless loading when opening a folder link from a side conversation or a path ending in `/` on Linux or macOS. If the tab cannot switch to the folder tree, it shows the path and a Retry button.
 - Files opened from a side conversation’s folder now use the original session for reads and the current session for tabs and split panes. Tabs with the same ID in other sessions keep their unsaved-change prompts and pending renames.
+- Fixed a subscription loop with automatic task opening enabled that could trigger React error #185 and block interaction with the file panel.
 
 ### v0.35.1+3.0
 

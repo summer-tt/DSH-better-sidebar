@@ -260,6 +260,7 @@ function mountSidebar(
     columnExpanded?: boolean
     activeKind?: string
     prefs?: Record<string, unknown>
+    wrapJobs?: boolean
     /** Keep the store on its seed defaults: the boot settings read is still in
      *  flight, so no real document (and no user choice) has been applied yet. */
     prefsReady?: boolean
@@ -304,7 +305,7 @@ function mountSidebar(
     betterSidebar: service,
     get: (name: string) => name === 'betterSidebar'
       ? service
-      : name === 'sidebarRight' ? column.face : name === 'jobs' ? jobs.service : undefined,
+      : name === 'sidebarRight' ? column.face : name === 'jobs' ? (options.wrapJobs ? { ...jobs.service } : jobs.service) : undefined,
   } as unknown as Context
   const container = document.createElement('div')
   document.body.append(container)
@@ -466,6 +467,16 @@ afterEach(() => {
 })
 
 describe('Sidebar background-activity auto-activation (#162)', () => {
+  it('keeps a single watch when Cordis returns a new wrapper for the same jobs state', () => {
+    const { jobs, sessionId, store } = mountSidebar(1024, false, { wrapJobs: true })
+    act(() => { jobs.publish(sessionId, [], 'loading') })
+    act(() => { jobs.publish(sessionId, [], 'ready') })
+    expect(jobs.watched).toEqual([sessionId])
+    expect(jobs.released).toEqual([])
+    act(() => { store.setPrefs({ ...store.getPrefs(), autoOpenJobs: false }) })
+    expect(jobs.released).toEqual([sessionId])
+  })
+
   it('watches only the current roster while auto-open is enabled and never replays the same job on handover', () => {
     const sidebar = mountSidebar(1024, false, { prefs: { autoOpenJobs: false } })
     const { jobs, sessionId, store } = sidebar

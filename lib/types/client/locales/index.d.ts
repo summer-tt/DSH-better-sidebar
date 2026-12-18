@@ -257,6 +257,7 @@ export declare const zh: {
     saveConflict: string;
     saveConflictReload: string;
     previewOnlyNotice: string;
+    viewSource: string;
     previewLongLineNotice: string;
     largeFileEmpty: string;
     pagedLineRange: string;

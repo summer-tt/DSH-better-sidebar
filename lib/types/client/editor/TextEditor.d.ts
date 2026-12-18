@@ -28,4 +28,4 @@ export declare function previewScrollOf(scope: {
 export interface TextEditorSelectionProps {
     readonly resolveSelectionTarget?: () => ClueSelectionActionTarget | undefined;
 }
-export declare function TextEditor(props: FileViewerProps & TextEditorSelectionProps): import("react").JSX.Element;
+export declare function TextEditor(props: FileViewerProps & TextEditorSelectionProps): import("react").JSX.Element | undefined;

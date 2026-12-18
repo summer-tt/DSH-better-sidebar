@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git 版 `0.35.1+3.1`** 修复了侧边对话的目录预览和后台任务反复订阅问题。文件工具栏保留了“跟随 Git worktree”开关。关闭后，文件树使用 Host 返回的会话当前工作目录。每次切换都会立即刷新目录和搜索结果。Git 包 `github:summer-tt/DSH-better-sidebar#0.35.1+3.1` 自带构建产物。本地打包请用 `npm pack` 保留 `+3.1` 后缀。下文的 npm 安装命令适用于上游版本。
+> **Git 版 `0.35.1+3.2`** 支持预览含超长行且不超过 5 MiB 的 HTML 文件，这类文件的源码仍按页只读显示。文件工具栏保留了“跟随 Git worktree”开关。关闭后，文件树使用 Host 返回的会话当前工作目录。每次切换都会立即刷新目录和搜索结果。Git 包 `github:summer-tt/DSH-better-sidebar#0.35.1+3.2` 自带构建产物。本地打包请用 `npm pack` 保留 `+3.2` 后缀。下文的 npm 安装命令适用于上游版本。
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # 要求 DSH 0.3.0-rc.1+，装完按 Cmd/Ctrl+Shift+R 硬刷新

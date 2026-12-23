@@ -19,6 +19,8 @@ export interface SidechatListRow {
     origin?: 'subagent' | 'side';
     parentId?: string;
     running?: boolean;
+    /** Epoch ms of the row's latest activity (the Host session list's `updatedAt`). */
+    updatedAt?: number;
 }
 /** The session list snapshot, structurally (only the rows read here). */
 export interface SidechatList {

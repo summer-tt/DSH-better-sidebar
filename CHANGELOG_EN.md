@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### v0.35.1+4.0
+
+- The side conversation switcher shows the last activity time to the right of each title. In narrow panes, the same times appear in the More menu. Times refresh every 30 seconds while the menu is open.
+
 ### v0.35.1+3.2
 
 - HTML files up to 5 MiB with very long lines now open in the rendered preview. Switch to Source to read the file in pages or download it. Editing stays disabled.

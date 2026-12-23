@@ -2,7 +2,7 @@
 
 > 面向 **消费插件开发者**：如何让你的插件向 better-sidebar 注册新的侧边栏页面（tab）和文件类型预览器。
 >
-> 当前 Git 版 **v0.35.1+3.2** 的 `ctx.betterSidebar.version` 包含完整后缀。`getSnapshot().prefs.followWorktree` 默认开启，关闭后文件和 Git 面板以 Host 的会话当前工作目录为基准。固定目录页签保留自己的目录。
+> `ctx.betterSidebar.version` 包含完整的 Git 版本后缀，例如 `0.35.1+4.0`。`getSnapshot().prefs.followWorktree` 默认开启，关闭后文件和 Git 面板以 Host 的会话当前工作目录为基准。固定目录页签保留自己的目录。
 >
 > 上游版本 **v0.35.1**（`engines.dsh: >=0.3.0-rc.1 <0.4.0`，14 条 DSH peer 下限 `^0.3.0-rc.1`，仅支持 DSH **0.3.0-rc.1+**；各历史宿主线对应的插件版本见 [docs/dsh-version-adaptation.md](dsh-version-adaptation.md)）。
 > **线索收集（S1–S9：来源 / 线索 / 线索包 / 统一浮窗 / 分享 / 来源设置）** 的公共接入面见 §7.1。

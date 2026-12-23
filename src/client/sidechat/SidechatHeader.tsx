@@ -34,11 +34,12 @@ import {
   IconSaveOutlineMedium,
   IconSaveOutlineRegular,
   Menu,
+  relativeTime as hostRelativeTime,
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Context } from '../../shared/context-types.ts'
-import { t } from '../locales/index.ts'
+import { hostT, relativeTime, t } from '../locales/index.ts'
 import { openOfficialSidechat } from './SidechatOfficial.tsx'
 import {
   EMPTY_SIDECHAT_LIST,
@@ -57,6 +58,33 @@ import css from './sidechat-header.module.css'
  * (already icon-only) controls; below it, one control is the honest maximum.
  */
 const WIDE_MIN_WIDTH = 480
+
+/** Match the Session panel's relative time refresh interval. */
+const MENU_CLOCK_MS = 30_000
+
+/** Use the panel's wording when available, otherwise use the plugin's locale. */
+function sidechatActivityTime(updatedAt: number | undefined, now: number) {
+  if (updatedAt === undefined || !Number.isFinite(updatedAt) || updatedAt <= 0) return null
+  const date = new Date(updatedAt)
+  if (Number.isNaN(date.getTime())) return null
+  const iso = date.toISOString()
+  const { unit, n } = hostRelativeTime(updatedAt, now)
+  const label = hostT('sessionPanel', `activity.relative.${unit}`, { n }) ?? relativeTime(iso)
+  return <time className={css.menuTime} dateTime={iso}>{label}</time>
+}
+
+function sidechatRowMenuItem(candidate: SidechatListRow, now: number, reserveCheck: boolean): MenuEntry {
+  return {
+    id: candidate.id,
+    label: (
+      <span className={reserveCheck ? `${css.menuLabel} ${css.menuLabelReserve}` : css.menuLabel}>
+        <span className={css.menuTitle} title={candidate.displayTitle}>{candidate.displayTitle}</span>
+        {sidechatActivityTime(candidate.updatedAt, now)}
+      </span>
+    ),
+    ...(candidate.running === true ? { icon: <StateDot state="ongoing" size={8} /> } : {}),
+  }
+}
 
 /** Fork a fresh side conversation from the source and open its tab. */
 async function createSidechat(ctx: Context, parentId: string): Promise<void> {
@@ -108,30 +136,45 @@ export function SidechatComposerMenu({ ctx, sessionId }: { ctx: Context } & Comp
   )
   const snapshot = useCallback(() => store?.getSnapshot() ?? EMPTY_SIDECHAT_LIST, [store])
   const list = useSyncExternalStore(subscribe, snapshot)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [threadsOpen, setThreadsOpen] = useState(false)
+  const row: SidechatListRow | undefined = (list as SidechatList).byId[sessionId]
   const [busy, setBusy] = useState(false)
   const [wide, setWide] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [now, setNow] = useState(0)
   const anchorRef = useRef<HTMLSpanElement | null>(null)
+  const activeMenuOpen = row?.origin === 'side' && menuOpen
+  const toggleMenu = (): void => {
+    if (!menuOpen) setNow(Date.now())
+    setMenuOpen(!menuOpen)
+  }
+  useEffect(() => {
+    if (!activeMenuOpen) return
+    const timer = setInterval(() => { setNow(Date.now()) }, MENU_CLOCK_MS)
+    return () => { clearInterval(timer) }
+  }, [activeMenuOpen])
   // The row's own width decides the variant: the pane is resizable (and can be
   // a floating panel), so this is measured rather than assumed.
   useEffect(() => {
     const card = anchorRef.current?.closest('[data-composer-card]')
     if (!(card instanceof HTMLElement)) return
-    const apply = (width: number): void => { setWide(width >= WIDE_MIN_WIDTH) }
-    apply(card.getBoundingClientRect().width)
+    let currentWide = card.getBoundingClientRect().width >= WIDE_MIN_WIDTH
+    setWide(currentWide)
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
-      if (entry !== undefined) apply(entry.contentRect.width)
+      if (!entry) return
+      const nextWide = entry.contentRect.width >= WIDE_MIN_WIDTH
+      if (nextWide === currentWide) return
+      currentWide = nextWide
+      setMenuOpen(false)
+      setWide(nextWide)
     })
     observer.observe(card)
     return () => { observer.disconnect() }
   }, [])
-  const row: SidechatListRow | undefined = (list as SidechatList).byId[sessionId]
   if (row === undefined || row.origin !== 'side') return null
   const parentId = row.parentId
-  const siblings = sidechatSiblingsOf(list, sessionId, parentId)
+  const siblings = activeMenuOpen ? sidechatSiblingsOf(list, sessionId, parentId) : []
   const startNew = (): void => {
     if (parentId === undefined) return
     void createSidechat(ctx, parentId).catch((error: unknown) => {
@@ -144,28 +187,23 @@ export function SidechatComposerMenu({ ctx, sessionId }: { ctx: Context } & Comp
       console.error('[dsh-better-sidebar] save side conversation failed:', error)
     }).finally(() => { setBusy(false) })
   }
-  /** Every side conversation of the source, the current one included. */
-  const threadItems: MenuEntry[] = [row, ...siblings].map(candidate => ({
-    id: candidate.id,
-    label: candidate.displayTitle,
-    ...(candidate.running === true ? { icon: <StateDot state="ongoing" size={8} /> } : {}),
-  }))
+  // Only the wide menu lists the current conversation with a trailing check.
+  const threadItems: MenuEntry[] = wide && menuOpen
+    ? [row, ...siblings].map(candidate => sidechatRowMenuItem(candidate, now, candidate.id !== sessionId))
+    : []
   /** The narrow variant's single menu: new, the sibling list, save. */
-  const menuItems: MenuEntry[] = [
-    { id: '$new', label: t('sideChatNew'), icon: <IconPlusOutlineRegular /> },
-  ]
-  if (siblings.length > 0) {
-    menuItems.push({ type: 'separator', id: '$siblings-sep' })
-    for (const sibling of siblings) {
-      menuItems.push({
-        id: sibling.id,
-        label: sibling.displayTitle,
-        ...(sibling.running === true ? { icon: <StateDot state="ongoing" size={8} /> } : {}),
-      })
+  const menuItems: MenuEntry[] = []
+  if (!wide && menuOpen) {
+    menuItems.push({ id: '$new', label: t('sideChatNew'), icon: <IconPlusOutlineRegular /> })
+    if (siblings.length > 0) {
+      menuItems.push({ type: 'separator', id: '$siblings-sep' })
+      for (const sibling of siblings) {
+        menuItems.push(sidechatRowMenuItem(sibling, now, false))
+      }
     }
+    menuItems.push({ type: 'separator', id: '$save-sep' })
+    menuItems.push({ id: '$save', label: t('sideChatSave'), icon: <IconSaveOutlineRegular /> })
   }
-  menuItems.push({ type: 'separator', id: '$save-sep' })
-  menuItems.push({ id: '$save', label: t('sideChatSave'), icon: <IconSaveOutlineRegular /> })
   return (
     <span ref={anchorRef} className={css.actions} data-better-sidechat-actions="">
       {wide ? (
@@ -179,24 +217,24 @@ export function SidechatComposerMenu({ ctx, sessionId }: { ctx: Context } & Comp
             data-better-sidechat-quick-new=""
           />
           <Menu
-            open={threadsOpen}
+            open={menuOpen}
             anchor={(
               <IconButton
                 size="md"
                 className={css.action}
                 icon={<IconBranchOutlineMedium size={16} />}
                 label={t('sideChatThreads')}
-                onClick={() => { setThreadsOpen(value => !value) }}
+                onClick={toggleMenu}
                 data-better-sidechat-quick-switch=""
               />
             )}
             items={threadItems}
             selectedId={sessionId}
             onSelect={(id) => {
-              setThreadsOpen(false)
+              setMenuOpen(false)
               openSidechatTab(ctx, parentId ?? sessionId, id)
             }}
-            onClose={() => { setThreadsOpen(false) }}
+            onClose={() => { setMenuOpen(false) }}
             align="end"
             portal
             dense
@@ -220,7 +258,7 @@ export function SidechatComposerMenu({ ctx, sessionId }: { ctx: Context } & Comp
               className={css.action}
               icon={<IconEllipsisOutlineMedium size={16} />}
               label={t('sideChatActions')}
-              onClick={() => { setMenuOpen(value => !value) }}
+              onClick={toggleMenu}
               data-better-sidechat-menu=""
             />
           )}

@@ -72,6 +72,7 @@ function stripTabs(page: Page) {
 }
 
 test('one click opens a side conversation; menu switches, saves, and closing keeps it', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 })
   page.on('console', message => { if (message.type() === 'error') console.log('[page-console]', message.text()) })
   await gotoPage(page, { session: seededSessionId })
   await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
@@ -135,6 +136,12 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
   }, { timeout: 15_000 }).not.toBe('')
   const childTitle = titleOf((await listedSessions()).find(row => row.sessionId === childId) ?? { sessionId: childId })
 
+  // The host lists a sibling only after it has activity of its own.
+  await hostRpc(api, 'session.prompt', {
+    sessionId: childId, mode: 'queue', requestId: `side-${childId}`,
+    content: [{ type: 'text', text: 'first side conversation' }],
+  })
+
   // 3. The new-conversation glyph opens a SECOND conversation tab.
   await page.locator('[data-better-sidechat-quick-new]').click()
   await expect(stripTabs(page)).toHaveCount(2, { timeout: 30_000 })
@@ -142,7 +149,30 @@ test('one click opens a side conversation; menu switches, saves, and closing kee
 
   // 4. Switch back to the first conversation through the selector glyph.
   await page.locator('[data-better-sidechat-quick-switch]').click()
-  await page.getByRole('menu').getByRole('menuitem', { name: childTitle, exact: false }).first().click()
+  const items = page.getByRole('menu').getByRole('menuitem')
+  const times = items.locator('time')
+  await expect(times).toHaveCount(2)
+  await expect(times).toHaveText([/\S/, /\S/])
+  const bounds = await times.evaluateAll(nodes => nodes.map(node => ({
+    title: node.previousElementSibling!.getBoundingClientRect().toJSON(),
+    time: node.getBoundingClientRect().toJSON(),
+  })))
+  for (const { title, time } of bounds) expect(title.right).toBeLessThan(time.left)
+  expect(Math.abs(bounds[0]!.time.right - bounds[1]!.time.right)).toBeLessThan(1)
+  await test.info().attach('menu-bounds', { body: JSON.stringify(bounds), contentType: 'application/json' })
+  await page.getByRole('menu').screenshot({ path: test.info().outputPath('sidechat-menu.png') })
+  const card = official.locator('[data-composer-card]')
+  await card.evaluate(el => { el.style.maxWidth = '320px' })
+  await expect(items).toHaveCount(0)
+  await page.locator('[data-better-sidechat-menu]').click()
+  await expect(times).toHaveCount(1)
+  await expect(times).toBeVisible()
+  await page.keyboard.press('Escape')
+  await card.evaluate(el => { el.style.removeProperty('max-width') })
+  await expect(quickSwitch).toBeVisible()
+  await expect(items).toHaveCount(0)
+  await quickSwitch.click()
+  await items.getByText(childTitle, { exact: true }).click()
   await expect(page.locator('[data-sidebar-right-panel] [data-dockkit-tab][aria-selected="true"]'))
     .toContainText(childTitle, { timeout: 30_000 })
 

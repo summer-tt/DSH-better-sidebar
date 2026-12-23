@@ -2,6 +2,10 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
+### v0.35.1+4.0
+
+- 在侧边对话输入框下方打开切换菜单，每个会话标题右侧都会显示最近活动时间。窄窗口的“更多”菜单也会显示时间，菜单打开期间每 30 秒刷新一次。
+
 ### v0.35.1+3.2
 
 - 修复含超长行的 HTML 文件打开后只能查看源码的问题。文件不超过 5 MiB 时默认显示网页预览，切换到“源码”可分页只读查看或下载文件。

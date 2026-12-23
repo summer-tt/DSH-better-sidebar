@@ -252,6 +252,11 @@ const TIMER_LEDGER: Array<{ file: string; gate: string; why: string }> = [
     why: '任务耗时文本：抽成自持 state 的 memo 组件，仅在抽屉可见时走秒',
   },
   {
+    file: 'sidechat/SidechatHeader.tsx',
+    gate: 'activeMenuOpen',
+    why: '侧边对话菜单打开时每 30 秒刷新最近活动时间，菜单关闭或组件卸载时停止',
+  },
+  {
     file: 'shell/session-phase.ts',
     gate: 'document.hidden',
     why: 'blank 相位：仅相位未定期间，隐藏时跳过请求，翻成非 blank 即停表',

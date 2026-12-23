@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git build `0.35.1+3.2`** previews HTML files with long lines up to 5 MiB. Source stays read-only for these files. The Files toolbar retains **Follow Git worktree**. Turn it off to browse the current session directory reported by the host. The tree and search refresh immediately. The Git package `github:summer-tt/DSH-better-sidebar#0.35.1+3.2` includes prebuilt bundles. Use `npm pack` to preserve the `+3.2` suffix when packaging locally. The npm instructions below apply to upstream releases.
+> **Git build `0.35.1+4.0`** shows the last activity time for each side conversation in the switcher. In narrow panes, open the More menu below the composer to see these times. The Git package includes prebuilt bundles. Use `npm pack` to preserve the `+4.0` suffix when packaging locally. The npm instructions below apply to upstream releases.
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+, then hard-refresh (Cmd/Ctrl+Shift+R)

@@ -19,3 +19,33 @@
   height: 28px;
   border-radius: 8px;
 }
+
+.menuLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.menuTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuTime {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Reserve the Host menu's selected-row check (14px glyph + its 6px row gap) on
+ * wide, non-selected rows so every row's trailing time shares one right edge. */
+.menuLabelReserve {
+  padding-inline-end: 20px;
+}

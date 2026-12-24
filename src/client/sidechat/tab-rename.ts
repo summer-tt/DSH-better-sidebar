@@ -1,10 +1,13 @@
-/** Offer the official Session panel's Rename action on the clicked side conversation tab. */
+/** Share the official Rename action between the side conversation tab menu and double-click. */
 import type { Context } from '../../shared/context-types.ts'
 import { officialSidechatInstalled } from './SidechatOfficial.tsx'
 import { SIDECHAT_ADDRESS } from './sidechat-list.ts'
 
 // The context menu registry publishes provider/action paths, independent of locale.
 const RENAME = 'sidechat.rename/rename'
+// Host markup for a right-Sidebar tab and the controls nested inside it.
+const TAB_SELECTOR = '[role="tab"][data-dockkit-tab]'
+const CONTROL_SELECTOR = 'button, a, input, textarea, select, [contenteditable], [role="button"], [data-dockkit-tab-close]'
 
 interface TabTarget {
   sessionId: string
@@ -16,8 +19,9 @@ interface Observable {
 }
 
 interface SidebarRight {
+  mounted?: Observable & { getSnapshot(): string | undefined }
   openTabs: Observable & {
-    getSnapshot(): readonly { sessionId: string; tabId: string; contentId: string }[]
+    getSnapshot(): readonly { sessionId: string; tabId: string; kind: string; contentId: string }[]
   }
 }
 
@@ -63,13 +67,15 @@ export function registerSidechatTabRename(ctx: Context): () => Promise<void> {
   const seat = ctx.inject(['contextMenus', 'remoteAccess', 'sidebarRightTabs', 'sidebarRight'], scope => {
     const menus = scope.get('contextMenus') as ContextMenus
     const access = scope.get('remoteAccess') as RemoteAccess
-    const { openTabs } = scope.get('sidebarRight') as unknown as SidebarRight
+    const { mounted, openTabs } = scope.get('sidebarRight') as unknown as SidebarRight
     if (typeof menus.resolve !== 'function' || !openTabs) return
     const lifetime = new AbortController()
 
     function stillOpen({ sessionId, tab }: TabTarget): boolean {
+      // A background session retains its tabs while menu providers settle.
+      if (mounted && mounted.getSnapshot() !== sessionId) return false
       return openTabs.getSnapshot().some(item =>
-        item.sessionId === sessionId && item.tabId === tab.id && item.contentId === tab.contentId)
+        item.sessionId === sessionId && item.tabId === tab.id && item.kind === tab.kind && item.contentId === tab.contentId)
     }
 
     // A tab menu is disposed before its run callback. Resolve again on selection
@@ -110,7 +116,34 @@ export function registerSidechatTabRename(ctx: Context): () => Promise<void> {
         }]
       },
     })
-    return () => { lifetime.abort(); unregister() }
+
+    // The host owns the tab strip. Listen only for the completed gesture so
+    // activation, drag and close keep their native pointer handling.
+    function onDoubleClick(event: MouseEvent): void {
+      if (event.button !== 0 || event.defaultPrevented || !(event.target instanceof Element)) return
+      const chip = event.target.closest<HTMLElement>(TAB_SELECTOR)
+      if (!chip || event.target.closest(CONTROL_SELECTOR)) return
+      const tabId = chip.dataset.dockkitTab
+      if (!tabId || chip.querySelector<HTMLElement>('[data-sidebar-right-tab]')?.dataset.sidebarRightTab !== tabId) return
+      // Tab numbers are local to a session, including in retained layouts.
+      const sessionId = chip.closest<HTMLElement>('[data-sidebar-right-session]')?.dataset.sidebarRightSession
+      if (!sessionId || mounted?.getSnapshot() !== sessionId) return
+      const opened = openTabs.getSnapshot().find(item =>
+        item.sessionId === sessionId && item.tabId === tabId && item.kind === 'sidechat')
+      if (!opened) return
+      const tab = { id: tabId, kind: opened.kind, contentId: opened.contentId }
+      void renameAction({ sessionId, tab }, lifetime.signal, true).catch((error: unknown) => {
+        if (!lifetime.signal.aborted) console.warn('[dsh-better-sidebar] opening side conversation rename failed:', error)
+      })
+    }
+    const doc = typeof document === 'undefined' ? undefined : document
+    doc?.addEventListener('dblclick', onDoubleClick)
+
+    return () => {
+      lifetime.abort()
+      doc?.removeEventListener('dblclick', onDoubleClick)
+      unregister()
+    }
   })
   return () => seat.dispose()
 }

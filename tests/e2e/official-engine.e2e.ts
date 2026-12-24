@@ -17,8 +17,8 @@
  *    listed in the source Session panel and reopens the same child.
  * 4. "Save as new session" forks an ORDINARY session through `sessions.fork`
  *    and keeps the side conversation's title.
- * 5. Tab Rename opens the official dialog for the clicked child, even when
- *    two tabs have the same title and only one is selected.
+ * 5. Double-click and the tab menu open the official rename dialog for the
+ *    clicked child, even when two tabs share a title.
  * 6. The new side conversation receives keyboard input without a click and
  *    switching back restores the main draft selection.
  */
@@ -236,11 +236,31 @@ test('tab rename targets the clicked side conversation and supports cancellation
   await name.fill('Renamed child')
   await name.press('Enter')
   await expect(tabs).toHaveText(['Renamed child', original])
-  await expect.poll(async () => {
+  const persistedTitles = async () => {
     const rows = await children()
     return [rows.find(row => row.sessionId === first.sessionId), rows.find(row => row.sessionId !== first.sessionId)]
       .map(row => row && titleOf(row))
-  }).toEqual(['Renamed child', original])
+  }
+  await expect.poll(persistedTitles).toEqual(['Renamed child', original])
+
+  // The first click activates a background tab. The double-click should
+  // still reach the same child after the host updates the tab strip.
+  await tabs.last().click()
+  await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(name).toBeHidden()
+  await tabs.first().dblclick()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('Renamed child')
+  await name.fill('Do not save')
+  await name.press('Escape')
+  await expect(name).toBeHidden()
+  await expect(tabs).toHaveText(['Renamed child', original])
+  await tabs.first().dblclick()
+  await expect(name).toBeFocused()
+  await name.fill('Double-clicked child')
+  await name.press('Enter')
+  await expect(tabs).toHaveText(['Double-clicked child', original])
+  await expect.poll(persistedTitles).toEqual(['Double-clicked child', original])
 })
 
 test('sidechat.new sends the first keystroke to the new child and preserves the main selection', async ({ page }) => {

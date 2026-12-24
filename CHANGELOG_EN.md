@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### v0.35.1+5.0
+
+- Double-click a side conversation tab to open the native rename dialog. Press Enter to save or Escape to cancel. The right-click menu remains available.
+
 ### v0.35.1+4.1
 
 - Fixed a desktop shortcut issue that could leave focus in the main conversation when starting a side conversation. The official plugin now renders the side conversation so you can type while history loads.

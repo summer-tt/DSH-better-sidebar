@@ -2,6 +2,10 @@
 
 > 本文档收录 dsh-better-sidebar 的完整发布历史（最新版摘要见 [README](README_ZH.md)；同步发布于 [GitHub Releases](https://github.com/omdsh-dev/DSH-better-sidebar/releases)）。
 
+### v0.35.1+5.0
+
+- 双击侧边对话的标签页即可打开原生重命名弹窗。按 Enter 保存，按 Esc 取消。右键菜单仍可用。
+
 ### v0.35.1+4.1
 
 - 修复了在桌面环境用快捷键新建侧边对话时，输入焦点可能留在主会话的问题。侧边对话现在由官方插件渲染，历史消息加载期间即可直接输入。

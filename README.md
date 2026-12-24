@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git build `0.35.1+4.1`** restores keyboard focus when you start a side conversation with the desktop shortcut. You can type in the new composer while history loads. The switcher still shows recent activity, including in the More menu in narrow panes. The Git package includes prebuilt bundles. Use `npm pack` to preserve the `+4.1` suffix when packaging locally. The npm instructions below apply to upstream releases.
+> **Git build `0.35.1+5.0`** lets you double-click a side conversation tab to rename it. Press Enter to save or Escape to cancel. The Git package includes prebuilt bundles. Use `npm pack` to preserve the `+5.0` suffix when packaging locally. The npm instructions below apply to upstream releases.
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+, then hard-refresh (Cmd/Ctrl+Shift+R)
@@ -61,7 +61,7 @@ dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc
   <img alt="Official Side Chat tab with aligned composer actions" src="./docs/screenshots/v034/sidechat.png" width="100%" />
 </div>
 
-- **💬 Official Side Chat** uses `@deepseek-ai/dsh-client-ui-sidechat`, with one-click installation if needed. Fork at the current point and use **New / Switch / Save as new session** in the composer. If you have permission, right-click a side conversation tab and choose **Rename** without switching to it. Conversations with sent messages remain available after you close the tab.
+- **💬 Official Side Chat** uses `@deepseek-ai/dsh-client-ui-sidechat`, with one-click installation if needed. Fork at the current point and use **New / Switch / Save as new session** in the composer. If you have permission, double-click a side conversation tab to rename it. To rename it without switching tabs, right-click and choose **Rename**. Conversations with sent messages remain available after you close the tab.
 
 <table>
   <tr>

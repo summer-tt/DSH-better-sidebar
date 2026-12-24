@@ -20,6 +20,7 @@ import {
   openOfficialSidechat,
   sidechatSourceOf,
   sidechatUsesOfficialEngine,
+  startSideConversation,
 } from '../../src/client/sidechat/SidechatOfficial.tsx'
 
 function sessionList(...ids: string[]) {
@@ -169,6 +170,37 @@ describe('official fork flow', () => {
     expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: 'dsh-resource://sidechat/session/child-1' }])
     vi.advanceTimersByTime(0)
     expect(h.calls.drafts).toEqual(['  hello draft  '])
+  })
+
+  it('starts from a side conversation parent and pre-fills the child composer', async () => {
+    vi.useFakeTimers()
+    const list = sessionList('main-1', 'side-1', 'child-1')
+    Object.assign(list.getSnapshot().byId['side-1']!, { origin: 'side', parentId: 'main-1' })
+    const h = contextWith({ list, scope: {} })
+    await startSideConversation(h.ctx, 'side-1', '  seeded  ')
+    expect(h.calls.fork).toEqual([{ sessionId: 'main-1' }])
+    expect(h.calls.open).toEqual([{ sessionId: 'main-1', address: 'dsh-resource://sidechat/session/child-1' }])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.calls.drafts).toEqual(['  seeded  '])
+  })
+
+  it('retries the draft seed until the child composer can retain it', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const h = contextWith({
+      scope: {},
+      setDraft: () => {
+        attempts += 1
+        if (attempts === 1) throw new Error('not retained yet')
+      },
+    })
+    await openOfficialSidechat(h.ctx, 'main-1', 'draft')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts).toBe(1)
+    await vi.runAllTimersAsync()
+    expect(attempts).toBe(2)
+    expect(h.calls.drafts).toEqual(['draft', 'draft'])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('keeps the original tab owner when navigation precedes child registration', async () => {

@@ -4,6 +4,10 @@
 >
 > 📝 The Chinese [CHANGELOG](./CHANGELOG.md) is the authoritative, item-by-item record; this file carries the English summaries and has historically lagged behind it. Where the two disagree, the Chinese one is current.
 
+### v0.35.1+4.1
+
+- Fixed a desktop shortcut issue that could leave focus in the main conversation when starting a side conversation. The official plugin now renders the side conversation so you can type while history loads.
+
 ### v0.35.1+4.0
 
 - The side conversation switcher shows the last activity time to the right of each title. In narrow panes, the same times appear in the More menu. Times refresh every 30 seconds while the menu is open.

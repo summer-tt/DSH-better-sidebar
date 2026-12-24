@@ -6,17 +6,10 @@
  * backend now. Everything downstream of an entry point belongs to the host:
  * the child is a plain `origin: 'side'` fork, the host Chat composer drives
  * it, and the tab is the official plugin's tab (one tab per conversation,
- * listed in the host Session panel). This module only holds the seams the
- * plugin still owns: detection, the fork call, the draft seed, and the
- * `sidechat.conversation` cover that keeps the tab's conversation area in our
- * code so a loading/phase treatment cannot drift from the host's.
- *
- * The plugin's own subagent engine survives as the fallback for a deployment
- * that has not installed the official plugin yet (entry points offer to
- * install and enable it); it is not a user-selectable peer.
+ * listed in the host Session panel). This module detects the plugin, forks
+ * the child, opens its tab and seeds the draft. The official renderer keeps
+ * the composer visible for initial focus while inherited history loads.
  */
-import type { ReactNode } from 'react'
-import type { ConversationViewsProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Context } from '../../shared/context-types.ts'
 import { sidechatTitlePrefix } from '../locales/index.ts'
 import { SIDECHAT_ADDRESS, type SidechatSessionsFace } from './sidechat-list.ts'
@@ -98,21 +91,6 @@ async function waitForListedChild(ctx: Context, childId: string, signal: AbortSi
     if (onAbort) signal.removeEventListener('abort', onAbort)
     unsubscribe?.()
   }
-}
-
-/**
- * The composed props of a `sidechat.conversation` occupant. Typed structurally
- * instead of importing the official plugin's slot declaration: the plugin must
- * build (and typecheck) without the official package installed, and the slot's
- * runtime kit is what matters here (a session selector hook + the factory seat).
- */
-interface OfficialConversationProps {
-  useSession: <T>(selector: (session: { openState: string }) => T) => T
-  renderFactorySlot: (
-    name: 'conversation.content',
-    props: { variant: 'embedded'; phase: 'settling' | 'active'; hero: false; onWorkspaceSelected: () => Promise<void> },
-    options: { slots: { views: typeof SidechatChatView } },
-  ) => ReactNode
 }
 
 /**
@@ -261,60 +239,4 @@ export function sidechatSourceOf(ctx: Context, sessionId: string): string {
  */
 export async function startSideConversation(ctx: Context, sessionId: string, text: string): Promise<string | undefined> {
   return openOfficialSidechat(ctx, sidechatSourceOf(ctx, sessionId), text)
-}
-
-/** The embedded Chat view for a side conversation: the host's own chat tab. */
-function SidechatChatView({ renderSlot }: ConversationViewsProps) {
-  return <>{renderSlot('conversation.session', { view: 'chat' })}</>
-}
-
-/** A side conversation never adopts a Workspace: a pick resolves without effect. */
-const ignoreWorkspacePick = (): Promise<void> => Promise.resolve()
-
-/**
- * The occupant of the official tab's `sidechat.conversation` slot: the host
- * Conversation content (Chat view + composer) with the child's Session scope.
- * A side conversation always carries inherited history, so the blank-Session
- * hero never shows.
- */
-export function OfficialSidechatConversation({ useSession, renderFactorySlot }: OfficialConversationProps) {
-  const phase = useSession(session => (session.openState === 'loading' ? 'settling' : 'active'))
-  // `display: contents` keeps the wrapper out of layout while giving the
-  // e2e lane a stable marker that proves THIS occupant (not the official
-  // plugin's own copy) draws the tab's conversation area.
-  return <div data-better-sidechat-cover="" data-better-sidechat-phase={phase} style={{ display: 'contents' }}>
-    {renderFactorySlot('conversation.content', {
-      variant: 'embedded',
-      phase,
-      hero: false,
-      onWorkspaceSelected: ignoreWorkspacePick,
-    }, { slots: { views: SidechatChatView } })}
-  </div>
-}
-
-/**
- * Cover the official tab's conversation area for this activation.
- *
- * Registered UNCONDITIONALLY (the slot only exists while the official plugin is
- * installed, and `inject` simply never fires otherwise): the official tab is
- * only ever opened by the official engine or by the host's own `/side`, and in
- * both cases the host Conversation is the intended content. Owning the slot at
- * a negative priority is what keeps the replacement in OUR code, so the
- * plugin's own loading/phase treatment can evolve without forking the official
- * tab chrome.
- * @param ctx - the client context.
- * @returns a disposer releasing the occupant.
- */
-export function registerOfficialSidechatCover(ctx: Context): () => void {
-  try {
-    return ctx.slots.inject('sidechat.conversation', () => ctx.slots.register({
-      name: 'sidechat.conversation',
-      // Lower than the official plugin's default 0: the slot renders the
-      // LOWEST priority (shadowing), so this occupant wins.
-      priority: -1,
-    }, OfficialSidechatConversation))
-  } catch (error) {
-    console.error('[dsh-better-sidebar] official side-chat cover registration failed:', error)
-    return () => {}
-  }
 }

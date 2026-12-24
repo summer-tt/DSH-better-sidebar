@@ -19,6 +19,8 @@
  *    and keeps the side conversation's title.
  * 5. Tab Rename opens the official dialog for the clicked child, even when
  *    two tabs have the same title and only one is selected.
+ * 6. The new side conversation receives keyboard input without a click and
+ *    switching back restores the main draft selection.
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -241,23 +243,63 @@ test('tab rename targets the clicked side conversation and supports cancellation
   }).toEqual(['Renamed child', original])
 })
 
+test('sidechat.new sends the first keystroke to the new child and preserves the main selection', async ({ page }) => {
+  const session = await hostRpc<{ sessionId: string }>(api, 'session.create', { workspaceId })
+  const parent = session.value.sessionId
+  // Linux Web leaves this shortcut unbound. Exercise the Windows Web binding.
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'platform', { value: 'Win32' }) })
+  await gotoPage(page, { session: parent })
+  await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
+  await dismissOnboarding(page)
+  await sendFirstMessage(page)
+
+  const main = page.locator('[data-composer-input][contenteditable="true"]:not([data-sidebar-chat] *)')
+  await expect(main).toHaveText('')
+  await main.focus()
+  await page.keyboard.type('main alpha')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
+  const selection = () => main.evaluate(element => {
+    const range = window.getSelection()
+    return range && element.contains(range.anchorNode) ? [range.anchorOffset, range.focusOffset, range.toString()] : null
+  })
+  await expect.poll(selection).toEqual([2, 6, 'in a'])
+  await page.keyboard.press('Control+Alt+KeyS')
+  const side = page.locator('[data-sidechat] [data-composer-input][contenteditable="true"]')
+  await expect(side).toBeFocused({ timeout: 30_000 })
+  await page.keyboard.type('x')
+  await expect(side).toHaveText('x')
+  await expect(main).toHaveText('main alpha')
+  const childId = await side.evaluate(el => el.closest('[data-conversation-session]')?.getAttribute('data-conversation-session'))
+  expect(childId).toBeTruthy()
+  expect((await listedSessions()).filter(row => row.origin === 'side' && row.parentSessionId === parent)
+    .map(row => row.sessionId)).toEqual([childId])
+  await page.keyboard.press('Control+Alt+KeyH')
+  await expect(main).toBeFocused()
+  await expect.poll(selection).toEqual([2, 6, 'in a'])
+})
+
 test('save as new session promotes the side conversation and keeps its title', async ({ page }) => {
-  await gotoPage(page, { session: seededSessionId })
+  const session = await hostRpc<{ sessionId: string }>(api, 'session.create', { workspaceId })
+  const parent = session.value.sessionId
+  await gotoPage(page, { session: parent })
   await expect(page.locator('[data-dsh-better-sidebar]')).toBeAttached({ timeout: 90_000 })
   await dismissOnboarding(page)
   await sendFirstMessage(page)
   await page.locator('[data-sidebar-right-expand]').first().click()
   await page.locator('[data-sidebar-right-guide-entry="dsh-better-sidebar:sidechat"]').click()
   await expect(page.locator('[data-sidechat][data-sidebar-chat]')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(async () => {
-    const rows = await listedSessions()
-    const child = rows.filter(row => row.origin === 'side' && row.parentSessionId === seededSessionId).at(-1)
+  // Match the title of the child whose Save button is visible, independent of list order.
+  const childId = await page.locator('[data-sidechat] [data-conversation-session]').getAttribute('data-conversation-session')
+  expect(childId).toBeTruthy()
+  const childTitle = async () => {
+    const child = (await listedSessions()).find(row => row.sessionId === childId && row.origin === 'side' && row.parentSessionId === parent)
     return child === undefined ? '' : titleOf(child)
-  }, { timeout: 30_000 }).not.toBe('')
-  const newest = (await listedSessions())
-    .filter(row => row.origin === 'side' && row.parentSessionId === seededSessionId)
-    .at(-1)
-  const newestTitle = newest === undefined ? '' : titleOf(newest)
+  }
+  await expect.poll(childTitle, { timeout: 30_000 }).not.toBe('')
+  const expectedTitle = await childTitle()
   const before = await listedSessions()
   const ordinaryBefore = before.filter(row => row.origin === undefined).map(row => row.sessionId)
   await page.locator('[data-better-sidechat-quick-save]').click()
@@ -267,7 +309,7 @@ test('save as new session promotes the side conversation and keeps its title', a
     const rows = await listedSessions()
     const saved = rows.find(row => row.origin === undefined && !ordinaryBefore.includes(row.sessionId))
     return saved === undefined ? '' : titleOf(saved)
-  }, { timeout: 30_000 }).toBe(newestTitle)
+  }, { timeout: 30_000 }).toBe(expectedTitle)
 })
 
 test('a clue operation delivered to a side conversation uses the official host service', async () => {

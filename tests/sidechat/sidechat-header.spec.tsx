@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachLocale, t } from '../../src/client/locales/index.ts'
 import { registerSidechatComposerMenu, SidechatComposerMenu } from '../../src/client/sidechat/SidechatHeader.tsx'
 import { sidechatChildrenOf, sidechatSiblingsOf, type SidechatList, type SidechatListRow } from '../../src/client/sidechat/sidechat-list.ts'
+import { bindOfficialSidechatFork } from '../../src/client/sidechat/SidechatOfficial.tsx'
 import { setupReactAct } from '../test-utils.ts'
 setupReactAct()
 
@@ -122,6 +123,7 @@ describe('sidechat menu activity times', () => {
   afterEach(() => {
     root?.unmount()
     root = undefined
+    bindOfficialSidechatFork(undefined)
     attachLocale(undefined)
     vi.useRealTimers()
   })
@@ -165,5 +167,15 @@ describe('sidechat menu activity times', () => {
     const rows = items()
     expect(rows.map(row => row.textContent)).toEqual([t('sideChatNew'), 'Alpha5分钟前', 'Beta2小时前', 'Missing', t('sideChatSave')])
     expect([rows[0]!.querySelector('time'), rows.at(-1)!.querySelector('time')]).toEqual([null, null])
+  })
+
+  it('opens a new official side conversation from the composer menu', async () => {
+    const fork = vi.fn(async () => ({ ok: true as const, value: { sessionId: 'NewChild' } }))
+    bindOfficialSidechatFork(fork)
+    const h = mount(600, [side('Current', NOW - 50_000), side('NewChild')])
+    await click(t('sideChatNew'))
+    await advance(0)
+    expect(fork).toHaveBeenCalledExactlyOnceWith({ sessionId: 'main', titlePrefix: t('sideChat') })
+    expect(h.opened).toEqual(['dsh-resource://sidechat/session/NewChild'])
   })
 })

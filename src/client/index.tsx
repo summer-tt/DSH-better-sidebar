@@ -36,7 +36,7 @@ import { awaitBootDecision, type BootDecision } from './shell/prefs.ts'
 import { SideCardSection } from './shell/SideCardSection.tsx'
 import { api, call } from './shell/api.ts'
 import { insertReferenceOrText } from './sidechat/conversation-draft.ts'
-import { bindOfficialSidechatFork, registerOfficialSidechatCover, startSideConversation, type OfficialSidechatFork } from './sidechat/SidechatOfficial.tsx'
+import { bindOfficialSidechatFork, startSideConversation, type OfficialSidechatFork } from './sidechat/SidechatOfficial.tsx'
 import { registerSidechatComposerMenu } from './sidechat/SidechatHeader.tsx'
 import { registerSidechatTabRename } from './sidechat/tab-rename.ts'
 import { registerOfficialTimelineCover } from './timeline/OfficialCover.tsx'
@@ -262,13 +262,6 @@ export function apply(ctx: Context): void {
   ctx.effect(
     () => registerWindowSidebarSurface(ctx, service.windowHost),
     'dsh-better-sidebar: retained window native destinations',
-  )
-  // Cover the OFFICIAL side-conversation tab's content area (the public
-  // `sidechat.conversation` slot). `inject` waits for the declaration, so this
-  // stays inert on deployments without the official plugin.
-  ctx.effect(
-    () => registerOfficialSidechatCover(ctx),
-    'dsh-better-sidebar: official side-chat cover',
   )
   // The side-conversation menu in the host composer's tool row: new /
   // switch / save, rebuilt on `sessions.fork` and the `sideConversations`

@@ -26,7 +26,7 @@
   </p>
 </div>
 
-> **Git build `0.35.1+4.0`** shows the last activity time for each side conversation in the switcher. In narrow panes, open the More menu below the composer to see these times. The Git package includes prebuilt bundles. Use `npm pack` to preserve the `+4.0` suffix when packaging locally. The npm instructions below apply to upstream releases.
+> **Git build `0.35.1+4.1`** restores keyboard focus when you start a side conversation with the desktop shortcut. You can type in the new composer while history loads. The switcher still shows recent activity, including in the More menu in narrow panes. The Git package includes prebuilt bundles. Use `npm pack` to preserve the `+4.1` suffix when packaging locally. The npm instructions below apply to upstream releases.
 
 ```sh
 dsh plugin --profile web add dsh-better-sidebar@latest   # requires DSH 0.3.0-rc.1+, then hard-refresh (Cmd/Ctrl+Shift+R)
